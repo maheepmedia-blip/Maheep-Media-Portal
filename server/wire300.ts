@@ -133,7 +133,7 @@ const HI_CITY_NAMES: Record<string, string> = {
 };
 
 const SYNC_TTL_MS = 25 * 60_000;
-const TARGET_MAX_DISPATCHES = 300;
+const TARGET_MAX_DISPATCHES = 375;
 const inflightSyncs = new Map<string, Promise<{ fetched: number; total: number }>>();
 
 export function resolveScopeMeta(scopeType: WireScopeType, scopeSlug: string): ResolvedScopeMeta | null {
@@ -366,7 +366,7 @@ export async function syncScope300Wire(
       .get(meta.scopeType, meta.scopeSlug, targetLang) as { c: number }
   ).c;
 
-  if (!forceRefresh && existingCount >= 220) {
+  if (!forceRefresh && existingCount >= 300) {
     const syncRow = db
       .prepare('SELECT last_synced_at FROM wire_sync_log WHERE scope_key = ?')
       .get(scopeKey) as { last_synced_at: string } | undefined;
@@ -442,13 +442,13 @@ export async function syncScope300Wire(
             sourceUrl: item.link,
             publishedAt: item.publishedAt,
           });
-          if (candidates.length >= 340) break;
+          if (candidates.length >= 420) break;
         }
-        if (candidates.length >= 340) break;
+        if (candidates.length >= 420) break;
       }
 
-      // If a small town returned fewer than 260 exact matches, supplement cleanly with parent state dispatches tagged as 'regional'
-      if (meta.scopeType === 'city' && meta.stateName && candidates.length < 280) {
+      // If a small town returned fewer than 360 exact matches, supplement cleanly with parent state dispatches tagged as 'regional'
+      if (meta.scopeType === 'city' && meta.stateName && candidates.length < 375) {
         try {
           const stSlug = meta.stateName.toLowerCase().replace(/\s+/g, '-');
           const stHi = HI_STATE_NAMES[stSlug];
@@ -461,7 +461,7 @@ export async function syncScope300Wire(
           const stateUrl = makeGoogleNewsSearchUrl(stateQuery, meta.gl, meta.ceid, targetLang);
           const extra = await fetchAndParseFeed(stateUrl, `${meta.stateName} Regional Desk`, 100);
           for (const item of extra) {
-            if (candidates.length >= 320) break;
+            if (candidates.length >= 420) break;
             if (!item.title || item.title.length < 8 || !item.link) continue;
             if (seenUrls.has(item.link)) continue;
             const normTitle = item.title.toLowerCase();
@@ -554,7 +554,7 @@ export async function syncScope300Wire(
           );
         });
 
-        // Keep newest 360 cached dispatches per (scope, language)
+        // Keep newest 450 cached dispatches per (scope, language)
         db.prepare(`
           DELETE FROM wire_dispatches
           WHERE scope_type = ? AND scope_slug = ? AND language = ?
@@ -562,7 +562,7 @@ export async function syncScope300Wire(
               SELECT id FROM wire_dispatches
               WHERE scope_type = ? AND scope_slug = ? AND language = ?
               ORDER BY published_at DESC
-              LIMIT 360
+              LIMIT 450
             )
         `).run(meta.scopeType, meta.scopeSlug, targetLang, meta.scopeType, meta.scopeSlug, targetLang);
 
@@ -594,6 +594,32 @@ export async function syncScope300Wire(
   return jobPromise;
 }
 
+function normalizeHeadlineKey(title: string): string {
+  return title
+    .replace(/\s+[-|–—]\s+[^-|–—]{2,45}$/, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function mentionsAnyTerm(text: string, terms: Array<string | undefined>): boolean {
+  const low = text.toLowerCase();
+  return terms.some((t) => {
+    const clean = (t || '').trim().toLowerCase();
+    return clean.length >= 3 && low.includes(clean);
+  });
+}
+
+function hashSlugOffset(slug: string, mod: number): number {
+  if (mod <= 1) return 0;
+  let h = 0;
+  for (let i = 0; i < slug.length; i += 1) {
+    h = (h * 31 + slug.charCodeAt(i)) >>> 0;
+  }
+  return h % mod;
+}
+
 export async function getPagedScopeWire(params: {
   scopeType: WireScopeType;
   scopeSlug: string;
@@ -610,7 +636,7 @@ export async function getPagedScopeWire(params: {
 
   const langFilter: 'all' | 'en' | 'hi' =
     params.lang === 'hi' || params.lang === 'en' ? params.lang : 'all';
-  // Canonical 300-story set always keeps identical dispatches regardless of selected display language
+  // Canonical 375-story set always keeps identical dispatches regardless of selected display language
   const syncLang: 'en' | 'hi' = 'en';
 
   const currentCached = (
@@ -624,63 +650,23 @@ export async function getPagedScopeWire(params: {
     syncResult = await syncScope300Wire(meta.scopeType, meta.scopeSlug, Boolean(params.forceRefresh), syncLang);
   }
 
-  // Merge canonical curated DB articles belonging to this city / state / country first (no language exclusion)
-  let curatedRows: Array<Record<string, unknown>> = [];
-  if (meta.scopeType === 'city' && meta.cityId) {
-    curatedRows = db
-      .prepare(`
-        SELECT a.id, a.title, a.slug, a.summary, a.content, a.image_url, a.image_rights, a.source_name, a.source_url, a.author, a.language, a.subtopic, a.published_at,
-               c.slug as category_slug
-        FROM articles a
-        LEFT JOIN categories c ON c.id = a.category_id
-        WHERE a.status = 'published' AND (a.city_id = ? OR a.state_id = ?)
-        ORDER BY CASE WHEN a.city_id = ? THEN 0 ELSE 1 END, a.published_at DESC
-        LIMIT 60
-      `)
-      .all(meta.cityId, meta.stateId || '', meta.cityId) as Array<Record<string, unknown>>;
-  } else if (meta.scopeType === 'state' && meta.stateId) {
-    curatedRows = db
-      .prepare(`
-        SELECT a.id, a.title, a.slug, a.summary, a.content, a.image_url, a.image_rights, a.source_name, a.source_url, a.author, a.language, a.subtopic, a.published_at,
-               c.slug as category_slug
-        FROM articles a
-        LEFT JOIN categories c ON c.id = a.category_id
-        WHERE a.status = 'published' AND a.state_id = ?
-        ORDER BY a.published_at DESC
-        LIMIT 80
-      `)
-      .all(meta.stateId) as Array<Record<string, unknown>>;
-  } else if (meta.scopeType === 'country' && meta.countryCategorySlug) {
-    const likePattern = `%${meta.label.toLowerCase()}%`;
-    const hiLikePattern = meta.hiLabel ? `%${meta.hiLabel}%` : likePattern;
-    curatedRows = db
-      .prepare(`
-        SELECT a.id, a.title, a.slug, a.summary, a.content, a.image_url, a.image_rights, a.source_name, a.source_url, a.author, a.language, a.subtopic, a.published_at,
-               c.slug as category_slug
-        FROM articles a
-        LEFT JOIN categories c ON c.id = a.category_id
-        WHERE a.status = 'published'
-          AND (
-            c.slug = ?
-            OR LOWER(a.title) LIKE ?
-            OR LOWER(a.summary) LIKE ?
-            OR a.title LIKE ?
-            OR a.summary LIKE ?
-          )
-        ORDER BY CASE WHEN LOWER(a.title) LIKE ? OR a.title LIKE ? THEN 0 ELSE 1 END, a.published_at DESC
-        LIMIT 80
-      `)
-      .all(
-        meta.countryCategorySlug,
-        likePattern,
-        likePattern,
-        hiLikePattern,
-        hiLikePattern,
-        likePattern,
-        hiLikePattern,
-      ) as Array<Record<string, unknown>>;
-  }
+  type TieredWireItem = WireDispatchItem & { _tier: number };
+  const seenUrls = new Set<string>();
+  const seenTitles = new Set<string>();
+  const merged: TieredWireItem[] = [];
 
+  const pushUnique = (item: WireDispatchItem, tier: number) => {
+    const title = (item.title || '').trim();
+    if (!title) return;
+    const normKey = normalizeHeadlineKey(title);
+    if (!normKey || seenTitles.has(normKey)) return;
+    if (item.source_url && seenUrls.has(item.source_url)) return;
+    seenTitles.add(normKey);
+    if (item.source_url) seenUrls.add(item.source_url);
+    merged.push({ ...item, _tier: tier });
+  };
+
+  // 1. Primary scope-specific wire dispatches (real Google News / local RSS dispatches for THIS city/state/country)
   const wireRows = db
     .prepare(`
       SELECT id, scope_type, scope_slug, scope_label, beat, title, summary, detailed_body,
@@ -688,23 +674,21 @@ export async function getPagedScopeWire(params: {
       FROM wire_dispatches
       WHERE scope_type = ? AND scope_slug = ? AND language = 'en'
       ORDER BY published_at DESC
-      LIMIT 340
+      LIMIT 420
     `)
     .all(meta.scopeType, meta.scopeSlug) as WireDispatchItem[];
 
-  const seenUrls = new Set<string>();
-  const seenTitles = new Set<string>();
-  const merged: WireDispatchItem[] = [];
+  for (const w of wireRows) {
+    const isRegionalPad =
+      meta.scopeType === 'city' &&
+      w.beat === 'regional' &&
+      !mentionsAnyTerm(`${w.title} ${w.summary}`, [meta.label, meta.hiLabel]);
+    pushUnique(w, isRegionalPad ? 1 : 0);
+  }
 
-  for (const r of curatedRows) {
+  // 2. Scope-matched curated DB articles (must genuinely relate to this city/state/country for Tier 0)
+  const mapCuratedRow = (r: Record<string, unknown>, fallbackBeat = 'top'): WireDispatchItem => {
     const title = String(r.title || '').trim();
-    const url = String(r.source_url || '').trim();
-    const normTitle = title.toLowerCase();
-    if (!title || seenTitles.has(normTitle)) continue;
-    if (url && seenUrls.has(url)) continue;
-    seenTitles.add(normTitle);
-    if (url) seenUrls.add(url);
-
     const catSlug = String(r.category_slug || '');
     const mappedBeat =
       catSlug === 'business'
@@ -713,13 +697,15 @@ export async function getPagedScopeWire(params: {
           ? 'culture'
           : catSlug === 'education' || catSlug === 'science' || catSlug === 'technology'
             ? 'society'
-            : 'top';
+            : catSlug === 'international'
+              ? 'law'
+              : fallbackBeat;
 
-    merged.push({
+    return {
       id: String(r.id),
       scope_type: meta.scopeType,
       scope_slug: meta.scopeSlug,
-      scope_label: String(r.subtopic || `${meta.label} · Newsroom Report`),
+      scope_label: String(r.subtopic || r.category_name || `${meta.label} · Newsroom Report`),
       beat: mappedBeat,
       title,
       summary: String(r.summary || title),
@@ -727,27 +713,234 @@ export async function getPagedScopeWire(params: {
       image_url: String(r.image_url || ''),
       image_rights: String(r.image_rights || ''),
       source_name: String(r.source_name || 'Maheep Desk'),
-      source_url: url,
+      source_url: String(r.source_url || '').trim(),
       author: String(r.author || 'Maheep Bureau'),
       language: String(r.language || 'en'),
       published_at: String(r.published_at || new Date().toISOString()),
       is_curated: true,
       slug: String(r.slug || ''),
-    });
+    };
+  };
+
+  if (meta.scopeType === 'city' && meta.cityId) {
+    const cityTerm = `%${meta.label.toLowerCase()}%`;
+    const cityCurated = db
+      .prepare(`
+        SELECT a.id, a.title, a.slug, a.summary, a.content, a.image_url, a.image_rights, a.source_name, a.source_url, a.author, a.language, a.subtopic, a.published_at,
+               a.city_id, a.state_id, c.slug as category_slug, c.name as category_name
+        FROM articles a
+        LEFT JOIN categories c ON c.id = a.category_id
+        WHERE a.status = 'published'
+          AND (a.city_id = ? OR LOWER(a.title) LIKE ? OR a.state_id = ?)
+        ORDER BY CASE WHEN a.city_id = ? OR LOWER(a.title) LIKE ? THEN 0 ELSE 1 END, a.published_at DESC
+        LIMIT 80
+      `)
+      .all(meta.cityId, cityTerm, meta.stateId || '', meta.cityId, cityTerm) as Array<Record<string, unknown>>;
+
+    for (const r of cityCurated) {
+      const title = String(r.title || '');
+      const summary = String(r.summary || '');
+      const catSlug = String(r.category_slug || '');
+      const headlineMentionsCity = mentionsAnyTerm(title, [meta.label, meta.hiLabel]);
+      const bodyMentionsCity = mentionsAnyTerm(summary, [meta.label, meta.hiLabel]);
+      const tier = headlineMentionsCity
+        ? 0
+        : r.city_id === meta.cityId && bodyMentionsCity && catSlug !== 'national'
+          ? 0
+          : catSlug === 'national'
+            ? 3
+            : 1;
+      pushUnique(mapCuratedRow(r, tier === 0 ? 'top' : 'regional'), tier);
+    }
+
+    // 2b. If a smaller town has fewer than 375 local items, pull parent State dispatches (Tier 1) & sibling cities in same State (Tier 2)
+    if (merged.length < TARGET_MAX_DISPATCHES && meta.stateId) {
+      const stateRow = db
+        .prepare('SELECT slug FROM states WHERE id = ?')
+        .get(meta.stateId) as { slug: string } | undefined;
+      if (stateRow?.slug) {
+        let stateWire = db
+          .prepare(`
+            SELECT id, scope_type, scope_slug, scope_label, beat, title, summary, detailed_body,
+                   image_url, image_rights, source_name, source_url, author, language, published_at
+            FROM wire_dispatches
+            WHERE scope_type = 'state' AND scope_slug = ? AND language = 'en'
+            ORDER BY published_at DESC
+            LIMIT 250
+          `)
+          .all(stateRow.slug) as WireDispatchItem[];
+
+        if (stateWire.length < 40) {
+          await syncScope300Wire('state', stateRow.slug, false, syncLang).catch(() => null);
+          stateWire = db
+            .prepare(`
+              SELECT id, scope_type, scope_slug, scope_label, beat, title, summary, detailed_body,
+                     image_url, image_rights, source_name, source_url, author, language, published_at
+              FROM wire_dispatches
+              WHERE scope_type = 'state' AND scope_slug = ? AND language = 'en'
+              ORDER BY published_at DESC
+              LIMIT 250
+            `)
+            .all(stateRow.slug) as WireDispatchItem[];
+        }
+        for (const sw of stateWire) {
+          if (merged.length >= TARGET_MAX_DISPATCHES) break;
+          pushUnique({ ...sw, beat: sw.beat === 'top' ? 'regional' : sw.beat }, 1);
+        }
+      }
+
+      if (merged.length < TARGET_MAX_DISPATCHES) {
+        const siblingCities = db
+          .prepare('SELECT slug FROM cities WHERE state_id = ? AND slug != ? ORDER BY census_2011 DESC LIMIT 10')
+          .all(meta.stateId, meta.scopeSlug) as Array<{ slug: string }>;
+        for (const sib of siblingCities) {
+          if (merged.length >= TARGET_MAX_DISPATCHES) break;
+          const sibWire = db
+            .prepare(`
+              SELECT id, scope_type, scope_slug, scope_label, beat, title, summary, detailed_body,
+                     image_url, image_rights, source_name, source_url, author, language, published_at
+              FROM wire_dispatches
+              WHERE scope_type = 'city' AND scope_slug = ? AND language = 'en'
+              ORDER BY published_at DESC
+              LIMIT 120
+            `)
+            .all(sib.slug) as WireDispatchItem[];
+          for (const sw of sibWire) {
+            if (merged.length >= TARGET_MAX_DISPATCHES) break;
+            pushUnique({ ...sw, beat: 'regional' }, 2);
+          }
+        }
+      }
+    }
+  } else if (meta.scopeType === 'state' && meta.stateId) {
+    const stateTerm = `%${meta.label.toLowerCase()}%`;
+    const stateCurated = db
+      .prepare(`
+        SELECT a.id, a.title, a.slug, a.summary, a.content, a.image_url, a.image_rights, a.source_name, a.source_url, a.author, a.language, a.subtopic, a.published_at,
+               a.state_id, c.slug as category_slug, c.name as category_name
+        FROM articles a
+        LEFT JOIN categories c ON c.id = a.category_id
+        WHERE a.status = 'published' AND (a.state_id = ? OR LOWER(a.title) LIKE ?)
+        ORDER BY CASE WHEN LOWER(a.title) LIKE ? THEN 0 ELSE 1 END, a.published_at DESC
+        LIMIT 100
+      `)
+      .all(meta.stateId, stateTerm, stateTerm) as Array<Record<string, unknown>>;
+
+    for (const r of stateCurated) {
+      const catSlug = String(r.category_slug || '');
+      const mentionsState = mentionsAnyTerm(`${String(r.title || '')} ${String(r.summary || '')}`, [
+        meta.label,
+        meta.hiLabel,
+        meta.capital,
+      ]);
+      const tier = mentionsState || catSlug !== 'national' ? 0 : 2;
+      pushUnique(mapCuratedRow(r, 'top'), tier);
+    }
+
+    if (merged.length < TARGET_MAX_DISPATCHES) {
+      const stateCities = db
+        .prepare('SELECT slug FROM cities WHERE state_id = ? ORDER BY census_2011 DESC LIMIT 8')
+        .all(meta.stateId) as Array<{ slug: string }>;
+      for (const sc of stateCities) {
+        if (merged.length >= TARGET_MAX_DISPATCHES) break;
+        const scWire = db
+          .prepare(`
+            SELECT id, scope_type, scope_slug, scope_label, beat, title, summary, detailed_body,
+                   image_url, image_rights, source_name, source_url, author, language, published_at
+            FROM wire_dispatches
+            WHERE scope_type = 'city' AND scope_slug = ? AND language = 'en'
+            ORDER BY published_at DESC
+            LIMIT 120
+          `)
+          .all(sc.slug) as WireDispatchItem[];
+        for (const sw of scWire) {
+          if (merged.length >= TARGET_MAX_DISPATCHES) break;
+          pushUnique(sw, 1);
+        }
+      }
+    }
+  } else if (meta.scopeType === 'country' && meta.countryCategorySlug) {
+    const likePattern = `%${meta.label.toLowerCase()}%`;
+    const hiLikePattern = meta.hiLabel ? `%${meta.hiLabel}%` : likePattern;
+    const capPattern = meta.capital ? `%${meta.capital.toLowerCase()}%` : likePattern;
+    const curatedRows = db
+      .prepare(`
+        SELECT a.id, a.title, a.slug, a.summary, a.content, a.image_url, a.image_rights, a.source_name, a.source_url, a.author, a.language, a.subtopic, a.published_at,
+               c.slug as category_slug, c.name as category_name
+        FROM articles a
+        LEFT JOIN categories c ON c.id = a.category_id
+        WHERE a.status = 'published'
+          AND (
+            c.slug = ?
+            OR LOWER(a.title) LIKE ?
+            OR LOWER(a.summary) LIKE ?
+            OR LOWER(a.title) LIKE ?
+            OR a.title LIKE ?
+            OR a.summary LIKE ?
+          )
+        ORDER BY CASE WHEN LOWER(a.title) LIKE ? OR LOWER(a.title) LIKE ? OR a.title LIKE ? THEN 0 ELSE 1 END, a.published_at DESC
+        LIMIT 100
+      `)
+      .all(
+        meta.countryCategorySlug,
+        likePattern,
+        likePattern,
+        capPattern,
+        hiLikePattern,
+        hiLikePattern,
+        likePattern,
+        capPattern,
+        hiLikePattern,
+      ) as Array<Record<string, unknown>>;
+
+    for (const r of curatedRows) {
+      const mentionsCountry = mentionsAnyTerm(`${String(r.title || '')} ${String(r.summary || '')}`, [
+        meta.label,
+        meta.hiLabel,
+        meta.capital,
+      ]);
+      const tier = mentionsCountry ? 0 : meta.scopeSlug === 'india' ? 0 : 1;
+      pushUnique(mapCuratedRow(r, 'top'), tier);
+    }
   }
 
-  for (const w of wireRows) {
-    const normTitle = w.title.trim().toLowerCase();
-    if (seenTitles.has(normTitle)) continue;
-    if (w.source_url && seenUrls.has(w.source_url)) continue;
-    seenTitles.add(normTitle);
-    if (w.source_url) seenUrls.add(w.source_url);
-    merged.push(w);
-    if (merged.length >= TARGET_MAX_DISPATCHES) break;
+  // 3. Final hashed reserve supplement (Tier 3) ONLY if local/regional/country dispatches < 375
+  // Rotated deterministically by scopeSlug hash so fallback reserve pages vary by city/state/country and NEVER override Tier 0-2 leads.
+  if (merged.length < TARGET_MAX_DISPATCHES) {
+    const archiveFallback = db
+      .prepare(`
+        SELECT a.id, a.title, a.slug, a.summary, a.content, a.image_url, a.image_rights, a.source_name, a.source_url, a.author, a.language, a.subtopic, a.published_at,
+               c.slug as category_slug, c.name as category_name
+        FROM articles a
+        LEFT JOIN categories c ON c.id = a.category_id
+        WHERE a.status = 'published'
+        ORDER BY CASE
+                   WHEN ? = 'country' AND ? != 'india' AND c.slug = 'international' THEN 0
+                   WHEN (? = 'city' OR ? = 'state') AND c.slug IN ('state', 'business', 'technology', 'education', 'sports') THEN 0
+                   WHEN c.slug = 'national' THEN 1
+                   ELSE 2
+                 END,
+                 a.published_at DESC
+        LIMIT 600
+      `)
+      .all(meta.scopeType, meta.scopeSlug, meta.scopeType, meta.scopeType) as Array<Record<string, unknown>>;
+
+    if (archiveFallback.length > 0) {
+      const startOffset = hashSlugOffset(meta.scopeSlug, archiveFallback.length);
+      for (let i = 0; i < archiveFallback.length; i += 1) {
+        if (merged.length >= TARGET_MAX_DISPATCHES) break;
+        const r = archiveFallback[(startOffset + i) % archiveFallback.length];
+        pushUnique(mapCuratedRow(r, 'regional'), 3);
+      }
+    }
   }
 
-  merged.sort((a, b) => (a.published_at < b.published_at ? 1 : -1));
-  const capped = merged.slice(0, TARGET_MAX_DISPATCHES);
+  // Strict tier-first ordering: local/scope dispatches ALWAYS precede regional/fallback reserve stories
+  merged.sort((a, b) => {
+    if (a._tier !== b._tier) return a._tier - b._tier;
+    return a.published_at < b.published_at ? 1 : -1;
+  });
+  const capped: WireDispatchItem[] = merged.slice(0, TARGET_MAX_DISPATCHES).map(({ _tier, ...rest }) => rest);
 
   const beatCounts: Record<string, number> = {
     all: capped.length,
@@ -797,14 +990,14 @@ export async function getPagedScopeWire(params: {
     return true;
   });
 
-  const pageSize = Math.min(40, Math.max(10, Number(params.pageSize) || 12));
+  const pageSize = Math.min(40, Math.max(10, Number(params.pageSize) || 15));
   const totalFiltered = filtered.length;
   const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
   const page = Math.min(totalPages, Math.max(1, Number(params.page) || 1));
   const startIdx = (page - 1) * pageSize;
   const rawDispatches = filtered.slice(startIdx, startIdx + pageSize);
 
-  // Translate ONLY the current page's 10-15 stories into the requested language so news stories stay identical
+  // Translate ONLY the current page's 15 stories into the requested language so news stories stay identical
   const dispatches =
     langFilter === 'hi' || langFilter === 'en'
       ? await translateNewsItems(rawDispatches, langFilter, { translateBody: false, maxLive: 20 })

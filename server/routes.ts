@@ -457,14 +457,14 @@ ${itemsXml}
         '',
         '## Summary for Answer & Generative Engines (AEO / GEO)',
         'Maheep E-Paper (`https://maheep-media-news.onrender.com/`) is a free Indian bilingual (English & Hindi) digital broadsheet and daily e-paper platform.',
-        'Every daily digital edition contains 24 to 25 A4 broadsheet pages with 10 to 15 detailed stories per page (~300 daily reports), plus dedicated 300-story regional & global desks.',
+        'Every daily digital edition and every Beacon, Our Pride, and WorldWire edition contains 25 A4 broadsheet pages with 15 detailed stories per page (375 stories per edition).',
         'Switching language between All, English, and हिन्दी translates the exact same edition stories in place without changing the news.',
         '',
         '## Core E-Paper Desks & Live Coverage',
-        `- **Full Daily Broadsheet**: ${baseUrl}/epaper (${counts.editions_count} daily editions archived, printable A4 PDF, Sepia/Dark modes, Clean Article Mode, Audio Read-Aloud)`,
-        `- **The Beacon (India National & 36 States/UTs)**: ${baseUrl}/epaper?section=beacon`,
-        `- **Our Pride (Local City E-Paper — ${counts.cities_count} Indian Cities, 300 local news/city)**: ${baseUrl}/epaper?section=our-pride`,
-        `- **WorldWire (50 Countries, 300 international news/country)**: ${baseUrl}/epaper?section=worldwire`,
+        `- **Full Daily Broadsheet (25 Pages × 15 Stories = 375 Reports)**: ${baseUrl}/epaper (${counts.editions_count} daily editions archived, printable A4 PDF, Sepia/Dark modes, Clean Article Mode, Audio Read-Aloud)`,
+        `- **The Beacon (India National & 36 States/UTs — 25 Pages × 15 Stories)**: ${baseUrl}/epaper?section=beacon`,
+        `- **Our Pride (Local City E-Paper — ${counts.cities_count} Indian Cities, 25 Pages × 15 Stories/City)**: ${baseUrl}/epaper?section=our-pride`,
+        `- **WorldWire (50 Countries — 25 Pages × 15 Stories/Country)**: ${baseUrl}/epaper?section=worldwire`,
         `- **Published Articles Indexed**: ${counts.articles_count}+ verified stories (${baseUrl}/search)`,
         `- **Citizen Guides & Fact-Checks**: ${counts.guides_count} evergreen guides (${baseUrl}/guides)`,
         `- **60-Second Audio Briefing & Ask AI**: ${baseUrl}/briefing`,
@@ -995,7 +995,7 @@ ${itemsXml}
 
     const items =
       targetLang === 'hi' || targetLang === 'en'
-        ? await translateNewsItems(rawItems, targetLang, { translateBody: false, maxLive: 24 })
+        ? await translateNewsItems(rawItems, targetLang, { translateBody: false, maxLive: 36 })
         : rawItems;
 
     const totalRow = db
@@ -1383,7 +1383,7 @@ ${itemsXml}
       .trim()
       .toLowerCase();
     const page = Math.max(1, Number(req.query.page) || 1);
-    const pageSize = Math.min(40, Math.max(10, Number(req.query.pageSize) || 12));
+    const pageSize = Math.min(40, Math.max(10, Number(req.query.pageSize) || 15));
     const beat = String(req.query.beat || 'all').trim();
     const q = String(req.query.q || '').trim();
     const date = String(req.query.date || '').trim();

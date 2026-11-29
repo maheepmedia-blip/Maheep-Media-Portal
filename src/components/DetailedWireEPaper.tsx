@@ -4,7 +4,6 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  CloudSun,
   Copy,
   ExternalLink,
   FileText,
@@ -16,6 +15,7 @@ import {
   Printer,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   Square,
   Volume2,
   X,
@@ -31,6 +31,7 @@ import type { Advertisement, CityItem, StateItem } from '../types/news.ts';
 import { formatIndiaDateTime } from '../utils/date.ts';
 import { speakNewspaperText, stopNewspaperSpeech } from '../utils/speech.ts';
 import { ArticleImage } from './ArticleImage.tsx';
+import { type MastheadDeskTarget, NewspaperMasthead } from './NewspaperMasthead.tsx';
 import { VerifiedAuthenticBadge } from './VerifiedAuthenticBadge.tsx';
 
 type PaperTheme = 'light' | 'sepia' | 'dark';
@@ -69,9 +70,6 @@ interface Wire300Response {
     region?: string;
     lat?: number;
     lon?: number;
-    census2011?: number;
-    census2001?: number | null;
-    changePct?: string;
   };
   totalAvailable: number;
   totalFiltered: number;
@@ -82,10 +80,6 @@ interface Wire300Response {
   beatCounts: Record<string, number>;
   availableDates: Array<{ date: string; count: number }>;
   dispatches: WireDispatchItem[];
-  syncStatus: {
-    lastSyncedAt: string;
-    fetchedNow: number;
-  };
 }
 
 interface DetailedReportData {
@@ -115,11 +109,12 @@ interface DetailedWireEPaperProps {
   initialSlug?: string;
   initialScopeType?: 'city' | 'state' | 'country';
   onSyncParams?: (scopeType: 'city' | 'state' | 'country', slug: string) => void;
+  onSelectDesk?: (desk: MastheadDeskTarget) => void;
   broadsheetAd: Advertisement | null;
 }
 
 const BEAT_LABELS: Array<{ id: string; label: string; hiLabel: string }> = [
-  { id: 'all', label: 'All Beats', hiLabel: 'सभी श्रेणियां' },
+  { id: 'all', label: 'All Categories', hiLabel: 'सभी श्रेणियां' },
   { id: 'top', label: 'Top Stories', hiLabel: 'प्रमुख समाचार' },
   { id: 'governance', label: 'Governance & Civic', hiLabel: 'शासन एवं नागरिक सेवाएं' },
   { id: 'economy', label: 'Economy & Jobs', hiLabel: 'अर्थव्यवस्था एवं रोजगार' },
@@ -140,43 +135,29 @@ const QUICK_CITIES = [
   { slug: 'jaipur', label: 'Jaipur' },
   { slug: 'lucknow', label: 'Lucknow' },
   { slug: 'patna', label: 'Patna' },
-];
+] as const;
+
+const QUICK_STATES = [
+  { type: 'country' as const, slug: 'india', label: 'India (National)' },
+  { type: 'state' as const, slug: 'maharashtra', label: 'Maharashtra' },
+  { type: 'state' as const, slug: 'uttar-pradesh', label: 'Uttar Pradesh' },
+  { type: 'state' as const, slug: 'karnataka', label: 'Karnataka' },
+  { type: 'state' as const, slug: 'tamil-nadu', label: 'Tamil Nadu' },
+  { type: 'state' as const, slug: 'gujarat', label: 'Gujarat' },
+  { type: 'state' as const, slug: 'rajasthan', label: 'Rajasthan' },
+  { type: 'state' as const, slug: 'west-bengal', label: 'West Bengal' },
+] as const;
 
 const QUICK_COUNTRIES = [
   { slug: 'united-states', label: 'United States' },
   { slug: 'united-kingdom', label: 'United Kingdom' },
-  { slug: 'china', label: 'China' },
-  { slug: 'russia', label: 'Russia' },
   { slug: 'japan', label: 'Japan' },
-  { slug: 'united-arab-emirates', label: 'UAE' },
   { slug: 'germany', label: 'Germany' },
   { slug: 'france', label: 'France' },
   { slug: 'australia', label: 'Australia' },
-  { slug: 'singapore', label: 'Singapore' },
-];
-
-const QUICK_BEACON: Array<{ scopeType: 'country' | 'state'; slug: string; label: string }> = [
-  { scopeType: 'country', slug: 'india', label: 'India · National' },
-  { scopeType: 'state', slug: 'maharashtra', label: 'Maharashtra' },
-  { scopeType: 'state', slug: 'uttar-pradesh', label: 'Uttar Pradesh' },
-  { scopeType: 'state', slug: 'delhi', label: 'Delhi' },
-  { scopeType: 'state', slug: 'karnataka', label: 'Karnataka' },
-  { scopeType: 'state', slug: 'tamil-nadu', label: 'Tamil Nadu' },
-  { scopeType: 'state', slug: 'west-bengal', label: 'West Bengal' },
-  { scopeType: 'state', slug: 'bihar', label: 'Bihar' },
-  { scopeType: 'state', slug: 'gujarat', label: 'Gujarat' },
-  { scopeType: 'state', slug: 'rajasthan', label: 'Rajasthan' },
-];
-
-function formatIndianPopulation(num?: number | null): string {
-  if (!num || num <= 0) return '—';
-  return new Intl.NumberFormat('en-IN').format(num);
-}
-
-function formatCoord(val: number | undefined, pos: string, neg: string): string {
-  if (val === undefined || Number.isNaN(val)) return '—';
-  return `${Math.abs(val).toFixed(2)}°${val >= 0 ? pos : neg}`;
-}
+  { slug: 'canada', label: 'Canada' },
+  { slug: 'united-arab-emirates', label: 'UAE' },
+] as const;
 
 export function DetailedWireEPaper({
   deskMode,
@@ -191,9 +172,10 @@ export function DetailedWireEPaper({
   initialSlug,
   initialScopeType,
   onSyncParams,
+  onSelectDesk,
   broadsheetAd,
 }: DetailedWireEPaperProps) {
-  const { language, setLanguage } = usePortal();
+  const { language } = usePortal();
   const isHi = language === 'hi';
 
   const defaultScopeType: 'city' | 'state' | 'country' =
@@ -228,9 +210,10 @@ export function DetailedWireEPaper({
   // Edition & pagination state
   const [page, setPage] = useState(1);
   const [beat, setBeat] = useState('all');
+  const [dateFilter, setDateFilter] = useState('');
+  const [sidebarTab, setSidebarTab] = useState<'locations' | 'categories' | 'dates'>('locations');
   const [storyQuery, setStoryQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
-  const [dateFilter, setDateFilter] = useState('');
   const [wireData, setWireData] = useState<Wire300Response | null>(null);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -238,19 +221,18 @@ export function DetailedWireEPaper({
 
   // Reader UX state
   const [textScale, setTextScale] = useState<TextScale>('standard');
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [speakingTarget, setSpeakingTarget] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [weather, setWeather] = useState<{
     temperature: number;
     condition: string;
-    windSpeed: number;
   } | null>(null);
 
   // Detailed Report Modal
   const [modalDetail, setModalDetail] = useState<DetailedReportData | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
-  // Debounce story search query
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setDebouncedQuery(storyQuery.trim());
@@ -258,13 +240,13 @@ export function DetailedWireEPaper({
     return () => window.clearTimeout(timer);
   }, [storyQuery]);
 
-  // Sync defaults when switching between Beacon, Our Pride, and WorldWire tabs
   useEffect(() => {
     setPage(1);
     setBeat('all');
+    setDateFilter('');
+    setSidebarTab('locations');
     setStoryQuery('');
     setDebouncedQuery('');
-    setDateFilter('');
     setDirSearch('');
     setDirGroupFilter('');
 
@@ -277,13 +259,10 @@ export function DetailedWireEPaper({
     } else {
       const nextType = initialScopeType === 'state' ? 'state' : 'country';
       setScopeType(nextType);
-      setScopeSlug(
-        nextType === 'state' ? initialSlug || 'maharashtra' : 'india',
-      );
+      setScopeSlug(nextType === 'state' ? initialSlug || 'maharashtra' : 'india');
     }
   }, [deskMode]);
 
-  // Sync external URL navigation (e.g. header City Selector) within the same desk
   useEffect(() => {
     if (!initialSlug) return;
     const expectedType: 'city' | 'state' | 'country' =
@@ -305,7 +284,6 @@ export function DetailedWireEPaper({
     }
   }, [initialSlug, initialScopeType]);
 
-  // Load appropriate sidebar directory
   useEffect(() => {
     let active = true;
     if (deskMode === 'our-pride' && cities.length === 0) {
@@ -348,7 +326,7 @@ export function DetailedWireEPaper({
           scope: scopeType,
           slug: scopeSlug,
           page: String(page),
-          pageSize: '12',
+          pageSize: '15',
           beat,
           lang: language,
         });
@@ -358,16 +336,16 @@ export function DetailedWireEPaper({
 
         const res = await fetch(`/api/epaper/wire300?${qs.toString()}`, { cache: 'no-store' });
         const json = await res.json();
-        if (!res.ok) throw new Error(json.error || 'Failed to load E-Paper wire');
+        if (!res.ok) throw new Error(json.error || 'Failed to load edition');
         setWireData(json as Wire300Response);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Unable to load E-Paper dispatches.');
+        setError(err instanceof Error ? err.message : 'Unable to load E-Paper stories.');
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [scopeType, scopeSlug, page, beat, debouncedQuery, dateFilter, language],
+    [scopeType, scopeSlug, page, beat, dateFilter, debouncedQuery, language],
   );
 
   useEffect(() => {
@@ -375,7 +353,6 @@ export function DetailedWireEPaper({
     if (onSyncParams) onSyncParams(scopeType, scopeSlug);
   }, [loadWire]);
 
-  // Weather for City mode
   useEffect(() => {
     const lat = wireData?.scope?.lat;
     const lon = wireData?.scope?.lon;
@@ -391,7 +368,6 @@ export function DetailedWireEPaper({
           setWeather({
             temperature: Number(json.current.temperature ?? 0),
             condition: String(json.current.condition || ''),
-            windSpeed: Number(json.current.windSpeed ?? 0),
           });
         }
       })
@@ -440,7 +416,7 @@ export function DetailedWireEPaper({
         if (json.detail) setModalDetail(json.detail);
       }
     } catch {
-      // Keep immediate preview detail
+      // Keep preview detail
     } finally {
       setLoadingDetail(false);
     }
@@ -470,8 +446,7 @@ export function DetailedWireEPaper({
       if (!q) return true;
       return (
         c.name.toLowerCase().includes(q) ||
-        c.state_name.toLowerCase().includes(q) ||
-        String(c.rank).includes(q)
+        c.state_name.toLowerCase().includes(q)
       );
     });
   }, [cities, dirSearch, dirGroupFilter]);
@@ -481,11 +456,7 @@ export function DetailedWireEPaper({
     return states.filter((s) => {
       if (dirGroupFilter && s.type !== dirGroupFilter) return false;
       if (!q) return true;
-      return (
-        s.name.toLowerCase().includes(q) ||
-        s.code.toLowerCase().includes(q) ||
-        s.type.toLowerCase().includes(q)
-      );
+      return s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q);
     });
   }, [states, dirSearch, dirGroupFilter]);
 
@@ -572,7 +543,7 @@ export function DetailedWireEPaper({
         setCopiedKey((curr) => (curr === key ? null : curr));
       }, 2000);
     } catch {
-      // Ignore clipboard error
+      // Ignore
     }
   };
 
@@ -591,251 +562,196 @@ export function DetailedWireEPaper({
         ? 'वर्ल्डवायर'
         : 'द बीकन'
     : deskMode === 'our-pride'
-      ? 'OUR PRIDE'
+      ? 'Our Pride'
       : deskMode === 'worldwire'
-        ? 'WORLDWIRE'
-        : 'THE BEACON';
-
-  const deskTagline = isHi
-    ? deskMode === 'our-pride'
-      ? 'दैनिक शहर ब्रॉडशीट · 339 भारतीय शहर · 300 समाचारों का स्थानीय संस्करण'
-      : deskMode === 'worldwire'
-        ? 'अंतरराष्ट्रीय एवं देश ब्रॉडशीट · 50 देश · 300 समाचारों का वैश्विक संस्करण'
-        : 'राष्ट्रीय एवं 36 राज्य/केंद्र शासित प्रदेश ब्रॉडशीट · 300 समाचारों का विस्तृत संस्करण'
-    : deskMode === 'our-pride'
-      ? 'Everyday City Broadsheet · 339 Indian Cities · 300-Dispatch Local Wire'
-      : deskMode === 'worldwire'
-        ? 'Global & Country Broadsheet · 50 Nations · 300-Dispatch International Wire'
-        : 'India National & 36 States/UTs Broadsheet · 300-Dispatch Detailed Wire';
+        ? 'WorldWire'
+        : 'The Beacon';
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-      {/* Left Sidebar Directory */}
+    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      {/* Tabbed Left Selector Card: Locations | Categories | Dates */}
       {!fullscreen && (
-        <aside className="lg:col-span-3 space-y-4 no-print">
+        <aside className="lg:col-span-3 no-print">
           <div className="border border-neutral-200 dark:border-neutral-800 rounded-lg p-4 bg-white dark:bg-neutral-900 space-y-3">
-            <div>
-              <h2 className="text-xs font-bold uppercase tracking-wider text-[#00652E] dark:text-[#4ade80]">
-                {deskMode === 'our-pride'
-                  ? `${isHi ? 'अवर प्राइड · सभी शहर' : 'Our Pride · All Cities'} (${cities.length || 339})`
-                  : deskMode === 'worldwire'
-                    ? `${isHi ? 'वर्ल्डवायर · देश' : 'WorldWire · Countries'} (${worldCountries.length || 49})`
-                    : `${isHi ? 'द बीकन · भारत एवं राज्य' : 'The Beacon · India & States'} (${states.length || 36})`}
-              </h2>
-              <p className="text-[11px] text-neutral-500 dark:text-neutral-400 mt-0.5">
-                {isHi
-                  ? 'प्रत्येक चयन के लिए 25 पृष्ठों में 300 समाचार (12 समाचार प्रति पृष्ठ)।'
-                  : 'Up to 300 detailed dispatches across 25 broadsheet pages (10–15 reports/page) for every selection.'}
-              </p>
+            <div
+              className="grid grid-cols-3 rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950 p-0.5 text-[11px] font-semibold"
+              role="tablist"
+              aria-label="Edition Directory Tabs"
+            >
+              {(
+                [
+                  { id: 'locations', label: isHi ? 'स्थान' : 'Locations' },
+                  { id: 'categories', label: isHi ? 'श्रेणी' : 'Categories' },
+                  { id: 'dates', label: isHi ? 'तिथि' : 'Dates' },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={sidebarTab === t.id}
+                  onClick={() => setSidebarTab(t.id)}
+                  className={`py-1.5 rounded text-center transition-colors ${
+                    sidebarTab === t.id
+                      ? 'bg-[#00652E] text-white'
+                      : 'text-neutral-600 dark:text-neutral-300 hover:text-[#00652E]'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
             </div>
 
-            {deskMode === 'beacon' && (
-              <button
-                type="button"
-                onClick={() => selectScope('country', 'india')}
-                className={`w-full text-left px-3 py-2.5 rounded-md text-xs font-semibold border flex items-center justify-between transition-colors ${
-                  scopeType === 'country' && scopeSlug === 'india'
-                    ? 'bg-[#00652E] text-white border-[#00652E]'
-                    : 'bg-[#EAF5E5]/60 dark:bg-[#00451F]/30 text-[#00652E] dark:text-[#4ade80] border-[#00652E]/30 hover:bg-[#00652E] hover:text-white'
-                }`}
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <Landmark className="w-3.5 h-3.5" />
-                  India · Union National Edition
-                </span>
-                <span className="font-mono-tabular text-[10px]">300</span>
-              </button>
-            )}
-
-            <div className="relative">
-              <input
-                type="search"
-                value={dirSearch}
-                onChange={(e) => setDirSearch(e.target.value)}
-                placeholder={
-                  deskMode === 'our-pride'
-                    ? 'Search city or state...'
+            {sidebarTab === 'locations' && (
+              <>
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#00652E] dark:text-[#4ade80]">
+                  {deskMode === 'our-pride'
+                    ? isHi ? `शहर चुनें (${cities.length || 339})` : `Select City (${cities.length || 339})`
                     : deskMode === 'worldwire'
-                      ? 'Search country or capital...'
-                      : 'Search Indian state or capital...'
-                }
-                className="w-full pl-8 pr-3 py-1.5 text-xs rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950"
-              />
-              <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-            </div>
+                      ? isHi ? `देश चुनें (${worldCountries.length || 49})` : `Select Country (${worldCountries.length || 49})`
+                      : isHi ? `भारत एवं राज्य (${states.length || 36})` : `India & States (${states.length || 36})`}
+                </h2>
 
-            {deskMode === 'our-pride' && (
-              <select
-                aria-label="Filter cities by State"
-                value={dirGroupFilter}
-                onChange={(e) => setDirGroupFilter(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-xs rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950"
-              >
-                <option value="">All States &amp; UTs ({stateFilterOptions.length})</option>
-                {stateFilterOptions.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
-              </select>
-            )}
+                {deskMode === 'beacon' && (
+                  <button
+                    type="button"
+                    onClick={() => selectScope('country', 'india')}
+                    className={`w-full text-left px-3 py-2 rounded-md text-xs font-semibold border transition-colors ${
+                      scopeType === 'country' && scopeSlug === 'india'
+                        ? 'bg-[#00652E] text-white border-[#00652E]'
+                        : 'bg-[#EAF5E5]/60 dark:bg-[#00451F]/30 text-[#00652E] dark:text-[#4ade80] border-[#00652E]/30 hover:bg-[#00652E] hover:text-white'
+                    }`}
+                  >
+                    India · National Edition
+                  </button>
+                )}
 
-            {deskMode === 'beacon' && (
-              <select
-                aria-label="Filter States or UTs"
-                value={dirGroupFilter}
-                onChange={(e) => setDirGroupFilter(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-xs rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950"
-              >
-                <option value="">All States &amp; Union Territories (36)</option>
-                <option value="state">28 States</option>
-                <option value="ut">8 Union Territories</option>
-              </select>
-            )}
+                <div className="relative">
+                  <input
+                    type="search"
+                    value={dirSearch}
+                    onChange={(e) => setDirSearch(e.target.value)}
+                    placeholder={
+                      deskMode === 'our-pride'
+                        ? 'Search city...'
+                        : deskMode === 'worldwire'
+                          ? 'Search country...'
+                          : 'Search state...'
+                    }
+                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950"
+                  />
+                  <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                </div>
 
-            {deskMode === 'worldwire' && (
-              <select
-                aria-label="Filter countries by Region"
-                value={dirGroupFilter}
-                onChange={(e) => setDirGroupFilter(e.target.value)}
-                className="w-full px-2.5 py-1.5 text-xs rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950"
-              >
-                <option value="">All World Regions ({worldCountries.length} Countries)</option>
-                {regionOptions.map((reg) => (
-                  <option key={reg} value={reg}>
-                    {reg}
-                  </option>
-                ))}
-              </select>
-            )}
+                {deskMode === 'our-pride' && (
+                  <select
+                    aria-label="Filter cities by State"
+                    value={dirGroupFilter}
+                    onChange={(e) => setDirGroupFilter(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-xs rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950"
+                  >
+                    <option value="">All States &amp; UTs</option>
+                    {stateFilterOptions.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                )}
 
-            <div className="space-y-1 max-h-[380px] overflow-y-auto pr-1">
-              {deskMode === 'our-pride' && cities.length === 0 && (
-                <p className="text-xs text-neutral-500 py-3">Loading Indian cities directory...</p>
-              )}
-              {deskMode === 'beacon' && states.length === 0 && (
-                <p className="text-xs text-neutral-500 py-3">Loading Indian states directory...</p>
-              )}
-              {deskMode === 'worldwire' && countries.length === 0 && (
-                <p className="text-xs text-neutral-500 py-3">Loading global countries directory...</p>
-              )}
-              {deskMode === 'our-pride' &&
-                filteredCities.map((c) => {
-                  const active = scopeType === 'city' && scopeSlug === c.slug;
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => selectScope('city', c.slug)}
-                      className={`w-full text-left px-2.5 py-2 rounded-md text-xs transition-colors border ${
-                        active
-                          ? 'bg-[#00652E] text-white border-[#00652E] font-semibold'
-                          : 'border-transparent hover:bg-[#EAF5E5] dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-200'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate">
-                          <span className={`font-mono-tabular mr-1.5 ${active ? 'text-[#EAF5E5]' : 'text-neutral-400'}`}>
-                            #{c.rank}
+                {deskMode === 'worldwire' && (
+                  <select
+                    aria-label="Filter countries by Region"
+                    value={dirGroupFilter}
+                    onChange={(e) => setDirGroupFilter(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-xs rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950"
+                  >
+                    <option value="">All Regions</option>
+                    {regionOptions.map((reg) => (
+                      <option key={reg} value={reg}>
+                        {reg}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <div className="space-y-1 max-h-[380px] overflow-y-auto pr-1">
+                  {deskMode === 'our-pride' &&
+                    filteredCities.map((c) => {
+                      const active = scopeType === 'city' && scopeSlug === c.slug;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => selectScope('city', c.slug)}
+                          className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors flex items-center justify-between gap-2 ${
+                            active
+                              ? 'bg-[#00652E] text-white font-semibold'
+                              : 'hover:bg-[#EAF5E5] dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-200'
+                          }`}
+                        >
+                          <span className="truncate">{c.name.replace(' (town)', '')}</span>
+                          <span className={`text-[10px] truncate ${active ? 'text-[#EAF5E5]' : 'text-neutral-400'}`}>
+                            {c.state_name}
                           </span>
-                          {c.name.replace(' (town)', '')}
-                          {Boolean(c.is_capital) && <span className="ml-1">‡</span>}
-                        </span>
-                      </div>
-                      <div
-                        className={`text-[10px] mt-0.5 flex items-center justify-between ${
-                          active ? 'text-[#EAF5E5]' : 'text-neutral-500 dark:text-neutral-400'
-                        }`}
-                      >
-                        <span className="truncate">{c.state_name}</span>
-                        <span className="font-mono-tabular shrink-0">{formatIndianPopulation(c.census_2011)}</span>
-                      </div>
-                    </button>
-                  );
-                })}
+                        </button>
+                      );
+                    })}
 
-              {deskMode === 'beacon' &&
-                filteredStates.map((st) => {
-                  const active = scopeType === 'state' && scopeSlug === st.slug;
-                  return (
-                    <button
-                      key={st.id}
-                      type="button"
-                      onClick={() => selectScope('state', st.slug)}
-                      className={`w-full text-left px-2.5 py-2 rounded-md text-xs transition-colors border ${
-                        active
-                          ? 'bg-[#00652E] text-white border-[#00652E] font-semibold'
-                          : 'border-transparent hover:bg-[#EAF5E5] dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-200'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate font-medium">{st.name}</span>
-                        <span
-                          className={`font-mono-tabular text-[10px] uppercase ${
-                            active ? 'text-[#EAF5E5]' : 'text-neutral-400'
+                  {deskMode === 'beacon' &&
+                    filteredStates.map((st) => {
+                      const active = scopeType === 'state' && scopeSlug === st.slug;
+                      return (
+                        <button
+                          key={st.id}
+                          type="button"
+                          onClick={() => selectScope('state', st.slug)}
+                          className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors flex items-center justify-between gap-2 ${
+                            active
+                              ? 'bg-[#00652E] text-white font-semibold'
+                              : 'hover:bg-[#EAF5E5] dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-200'
                           }`}
                         >
-                          {st.code}
-                        </span>
-                      </div>
-                      <div
-                        className={`text-[10px] mt-0.5 flex items-center justify-between ${
-                          active ? 'text-[#EAF5E5]' : 'text-neutral-500 dark:text-neutral-400'
-                        }`}
-                      >
-                        <span>{st.type === 'ut' ? 'Union Territory' : 'State'}</span>
-                        <span>300-Dispatch Desk</span>
-                      </div>
-                    </button>
-                  );
-                })}
+                          <span className="truncate">{st.name}</span>
+                          <span className={`text-[10px] font-mono-tabular ${active ? 'text-[#EAF5E5]' : 'text-neutral-400'}`}>
+                            {st.code}
+                          </span>
+                        </button>
+                      );
+                    })}
 
-              {deskMode === 'worldwire' &&
-                filteredCountries.map((ct) => {
-                  const active = scopeType === 'country' && scopeSlug === ct.slug;
-                  return (
-                    <button
-                      key={ct.slug}
-                      type="button"
-                      onClick={() => selectScope('country', ct.slug)}
-                      className={`w-full text-left px-2.5 py-2 rounded-md text-xs transition-colors border ${
-                        active
-                          ? 'bg-[#00652E] text-white border-[#00652E] font-semibold'
-                          : 'border-transparent hover:bg-[#EAF5E5] dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-200'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate font-medium">{ct.name}</span>
-                        <span
-                          className={`text-[10px] shrink-0 ${
-                            active ? 'text-[#EAF5E5]' : 'text-neutral-400'
+                  {deskMode === 'worldwire' &&
+                    filteredCountries.map((ct) => {
+                      const active = scopeType === 'country' && scopeSlug === ct.slug;
+                      return (
+                        <button
+                          key={ct.slug}
+                          type="button"
+                          onClick={() => selectScope('country', ct.slug)}
+                          className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors flex items-center justify-between gap-2 ${
+                            active
+                              ? 'bg-[#00652E] text-white font-semibold'
+                              : 'hover:bg-[#EAF5E5] dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-200'
                           }`}
                         >
-                          {ct.region}
-                        </span>
-                      </div>
-                      <div
-                        className={`text-[10px] mt-0.5 ${
-                          active ? 'text-[#EAF5E5]' : 'text-neutral-500 dark:text-neutral-400'
-                        }`}
-                      >
-                        Capital: {ct.capital}
-                      </div>
-                    </button>
-                  );
-                })}
-            </div>
-          </div>
+                          <span className="truncate">{ct.name}</span>
+                          <span className={`text-[10px] truncate ${active ? 'text-[#EAF5E5]' : 'text-neutral-400'}`}>
+                            {ct.region}
+                          </span>
+                        </button>
+                      );
+                    })}
+                </div>
+              </>
+            )}
 
-          {/* Beat Breakdown Directory */}
-          {wireData && (
-            <div className="border border-neutral-200 dark:border-neutral-800 rounded-lg p-4 bg-white dark:bg-neutral-900 space-y-2">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-500">
-                {isHi ? `समाचार श्रेणियां (${wireData.totalAvailable} रिपोर्ट)` : `Section Beats (${wireData.totalAvailable} Stories)`}
-              </h2>
-              <div className="space-y-1">
+            {sidebarTab === 'categories' && (
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400 pb-1">
+                  Filter by Editorial Beat
+                </div>
                 {BEAT_LABELS.map((b) => {
-                  const count = wireData.beatCounts[b.id] || 0;
+                  const count = wireData?.beatCounts[b.id] || 0;
                   if (b.id !== 'all' && count === 0) return null;
                   const active = beat === b.id;
                   return (
@@ -846,119 +762,170 @@ export function DetailedWireEPaper({
                         setBeat(b.id);
                         setPage(1);
                       }}
-                      className={`w-full text-left px-2.5 py-1.5 rounded text-xs flex items-center justify-between transition-colors ${
+                      className={`w-full text-left px-3 py-2 rounded-md text-xs transition-colors flex items-center justify-between gap-2 ${
                         active
                           ? 'bg-[#00652E] text-white font-semibold'
                           : 'hover:bg-[#EAF5E5] dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300'
                       }`}
                     >
                       <span>{isHi ? b.hiLabel : b.label}</span>
-                      <span className="font-mono-tabular text-[11px]">{count}</span>
+                      <span className={`font-mono-tabular text-[11px] ${active ? 'text-[#EAF5E5]' : 'text-neutral-400'}`}>
+                        {count}
+                      </span>
                     </button>
                   );
                 })}
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Archive Dates */}
-          {wireData && wireData.availableDates.length > 0 && (
-            <div className="border border-neutral-200 dark:border-neutral-800 rounded-lg p-4 bg-white dark:bg-neutral-900 space-y-2">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-500">
-                  Dates in Wire
-                </h2>
-                {dateFilter && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setDateFilter('');
-                      setPage(1);
-                    }}
-                    className="text-[11px] font-semibold text-[#00652E] hover:underline"
-                  >
-                    All Dates
-                  </button>
-                )}
+            {sidebarTab === 'dates' && (
+              <div className="space-y-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">
+                  <Calendar className="w-3.5 h-3.5" /> Filter by Dispatch Date
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDateFilter('');
+                    setPage(1);
+                  }}
+                  className={`w-full text-left px-3 py-2 rounded-md text-xs flex items-center justify-between ${
+                    !dateFilter
+                      ? 'bg-[#00652E] text-white font-semibold'
+                      : 'hover:bg-[#EAF5E5] dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300'
+                  }`}
+                >
+                  <span>All Recent Dates</span>
+                  <span className="font-mono-tabular text-[11px]">{wireData?.totalAvailable || 375}</span>
+                </button>
+                <div className="space-y-1 max-h-[380px] overflow-y-auto pr-1">
+                  {(wireData?.availableDates || []).map((d) => {
+                    const active = dateFilter === d.date;
+                    return (
+                      <button
+                        key={d.date}
+                        type="button"
+                        onClick={() => {
+                          setDateFilter(d.date);
+                          setPage(1);
+                        }}
+                        className={`w-full text-left px-3 py-1.5 rounded-md text-xs flex items-center justify-between font-mono-tabular ${
+                          active
+                            ? 'bg-[#00652E] text-white font-semibold'
+                            : 'hover:bg-[#EAF5E5] dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300'
+                        }`}
+                      >
+                        <span>{d.date}</span>
+                        <span className={active ? 'text-[#EAF5E5]' : 'text-neutral-400'}>{d.count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <div className="space-y-1 max-h-48 overflow-y-auto">
-                {wireData.availableDates.map((d) => (
-                  <button
-                    key={d.date}
-                    type="button"
-                    onClick={() => {
-                      setDateFilter(d.date === dateFilter ? '' : d.date);
-                      setPage(1);
-                    }}
-                    className={`w-full text-left px-2.5 py-1.5 rounded border text-xs flex items-center justify-between transition-colors ${
-                      dateFilter === d.date
-                        ? 'border-[#00652E] bg-[#EAF5E5]/60 dark:bg-[#00451F]/30 font-semibold'
-                        : 'border-neutral-200 dark:border-neutral-800 hover:border-[#00652E]/50'
-                    }`}
-                  >
-                    <span className="font-mono-tabular">{d.date}</span>
-                    <span className="font-mono-tabular text-neutral-500">{d.count} reports</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+            )}
+          </div>
         </aside>
       )}
 
       {/* Main Reader Area */}
       <div className={`${fullscreen ? 'lg:col-span-12' : 'lg:col-span-9'} space-y-4`}>
-        {/* Top Quick-Jump Strip */}
+        {/* Quiet 1-Line Quick Switch Strip */}
         {!fullscreen && (
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs border-b border-neutral-200 dark:border-neutral-800 pb-2.5 no-print">
-            <span className="font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mr-1">
-              Quick Switch:
-            </span>
-            {deskMode === 'beacon'
-              ? QUICK_BEACON.map((item, idx) => {
-                  const isCurrent = item.scopeType === scopeType && item.slug === scopeSlug;
-                  return (
-                    <React.Fragment key={`${item.scopeType}-${item.slug}`}>
-                      {idx > 0 && <span className="text-neutral-300 dark:text-neutral-700">·</span>}
-                      <button
-                        type="button"
-                        onClick={() => selectScope(item.scopeType, item.slug)}
-                        className={`whitespace-nowrap transition-colors ${
-                          isCurrent
-                            ? 'font-bold text-[#00652E] dark:text-[#4ade80] underline underline-offset-4'
-                            : 'text-neutral-600 dark:text-neutral-400 hover:text-[#00652E] dark:hover:text-[#4ade80]'
-                        }`}
-                      >
-                        {item.label}
-                      </button>
-                    </React.Fragment>
-                  );
-                })
-              : (deskMode === 'our-pride' ? QUICK_CITIES : QUICK_COUNTRIES).map((item, idx) => {
-                  const isCurrent = item.slug === scopeSlug;
-                  return (
-                    <React.Fragment key={item.slug}>
-                      {idx > 0 && <span className="text-neutral-300 dark:text-neutral-700">·</span>}
-                      <button
-                        type="button"
-                        onClick={() => selectScope(deskMode === 'our-pride' ? 'city' : 'country', item.slug)}
-                        className={`whitespace-nowrap transition-colors ${
-                          isCurrent
-                            ? 'font-bold text-[#00652E] dark:text-[#4ade80] underline underline-offset-4'
-                            : 'text-neutral-600 dark:text-neutral-400 hover:text-[#00652E] dark:hover:text-[#4ade80]'
-                        }`}
-                      >
-                        {item.label}
-                      </button>
-                    </React.Fragment>
-                  );
-                })}
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs no-print">
+            <span className="font-semibold text-neutral-500 dark:text-neutral-400 shrink-0">Quick Switch:</span>
+            {deskMode === 'our-pride' &&
+              QUICK_CITIES.map((c) => {
+                const active = scopeType === 'city' && scopeSlug === c.slug;
+                return (
+                  <button
+                    key={c.slug}
+                    type="button"
+                    onClick={() => selectScope('city', c.slug)}
+                    className={`px-2.5 py-1 rounded border transition-colors whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-[#00652E] text-white border-[#00652E] font-semibold'
+                        : 'bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 hover:border-[#00652E]'
+                    }`}
+                  >
+                    {c.label}
+                  </button>
+                );
+              })}
+            {deskMode === 'beacon' &&
+              QUICK_STATES.map((st) => {
+                const active = scopeType === st.type && scopeSlug === st.slug;
+                return (
+                  <button
+                    key={`${st.type}-${st.slug}`}
+                    type="button"
+                    onClick={() => selectScope(st.type, st.slug)}
+                    className={`px-2.5 py-1 rounded border transition-colors whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-[#00652E] text-white border-[#00652E] font-semibold'
+                        : 'bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 hover:border-[#00652E]'
+                    }`}
+                  >
+                    {st.label}
+                  </button>
+                );
+              })}
+            {deskMode === 'worldwire' &&
+              QUICK_COUNTRIES.map((ct) => {
+                const active = scopeType === 'country' && scopeSlug === ct.slug;
+                return (
+                  <button
+                    key={ct.slug}
+                    type="button"
+                    onClick={() => selectScope('country', ct.slug)}
+                    className={`px-2.5 py-1 rounded border transition-colors whitespace-nowrap shrink-0 ${
+                      active
+                        ? 'bg-[#00652E] text-white border-[#00652E] font-semibold'
+                        : 'bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 hover:border-[#00652E]'
+                    }`}
+                  >
+                    {ct.label}
+                  </button>
+                );
+              })}
           </div>
         )}
 
-        {/* Controls Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-neutral-100 dark:bg-neutral-900 px-4 py-2.5 rounded-lg no-print">
+        {/* Clean Single Controls Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-neutral-100 dark:bg-neutral-900 px-3.5 py-2 rounded-lg no-print">
           <div className="flex flex-wrap items-center gap-2 text-xs">
+            {wireData && (
+              <div className="flex items-center gap-1.5 font-mono-tabular">
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded font-semibold disabled:opacity-40 hover:text-[#00652E]"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" /> Prev
+                </button>
+                <select
+                  aria-label="Jump to page"
+                  value={wireData.page}
+                  onChange={(e) => setPage(Number(e.target.value) || 1)}
+                  className="px-2 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-semibold"
+                >
+                  {Array.from({ length: wireData.totalPages }, (_, i) => i + 1).map((pNum) => (
+                    <option key={pNum} value={pNum}>
+                      Page {pNum} / {wireData.totalPages}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={page >= wireData.totalPages}
+                  onClick={() => setPage((p) => Math.min(wireData.totalPages, p + 1))}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded font-semibold disabled:opacity-40 hover:text-[#00652E]"
+                >
+                  Next <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             <div className="relative">
               <input
                 type="search"
@@ -967,49 +934,14 @@ export function DetailedWireEPaper({
                   setStoryQuery(e.target.value);
                   setPage(1);
                 }}
-                placeholder={isHi ? '300 समाचारों में खोजें...' : 'Filter inside 300 reports...'}
-                className="w-44 sm:w-56 pl-7 pr-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-xs"
+                placeholder={isHi ? 'खोजें...' : 'Filter stories...'}
+                className="w-36 sm:w-44 pl-7 pr-2 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-xs"
               />
               <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-2 top-1/2 -translate-y-1/2" />
             </div>
-
-            <button
-              type="button"
-              disabled={refreshing || loading}
-              onClick={() => void loadWire(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#00652E] hover:bg-[#00451F] text-white font-semibold disabled:opacity-60 whitespace-nowrap"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-              {refreshing
-                ? isHi
-                  ? 'लोड हो रहा है...'
-                  : 'Syncing 300 Wire...'
-                : isHi
-                  ? '300 समाचार ताज़ा करें'
-                  : 'Refresh 300 Wire'}
-            </button>
-
-            <div
-              className="inline-flex rounded border border-neutral-300 dark:border-neutral-700 overflow-hidden bg-white dark:bg-neutral-950"
-              role="group"
-              aria-label="Edition Language"
-            >
-              {(['all', 'en', 'hi'] as const).map((langOpt) => (
-                <button
-                  key={langOpt}
-                  type="button"
-                  onClick={() => setLanguage(langOpt)}
-                  className={`px-2 py-1 font-semibold whitespace-nowrap ${
-                    language === langOpt ? 'bg-[#00652E] text-white' : ''
-                  }`}
-                >
-                  {langOpt === 'all' ? 'All' : langOpt === 'en' ? 'English' : 'हिन्दी'}
-                </button>
-              ))}
-            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="flex items-center gap-1.5 text-xs">
             <div className="inline-flex rounded border border-neutral-300 dark:border-neutral-700 overflow-hidden bg-white dark:bg-neutral-950">
               <button
                 type="button"
@@ -1027,44 +959,8 @@ export function DetailedWireEPaper({
                   viewMode === 'article' ? 'bg-[#00652E] text-white' : ''
                 }`}
               >
-                <FileText className="w-3 h-3" /> Article Mode
+                <FileText className="w-3 h-3" /> Article
               </button>
-            </div>
-
-            <div className="inline-flex rounded border border-neutral-300 dark:border-neutral-700 overflow-hidden bg-white dark:bg-neutral-950">
-              {(
-                [
-                  { id: 'compact', label: 'A-' },
-                  { id: 'standard', label: 'A' },
-                  { id: 'large', label: 'A+' },
-                ] as const
-              ).map((sz) => (
-                <button
-                  key={sz.id}
-                  type="button"
-                  onClick={() => setTextScale(sz.id)}
-                  className={`px-2 py-1 font-semibold whitespace-nowrap ${
-                    textScale === sz.id ? 'bg-[#00652E] text-white' : ''
-                  }`}
-                >
-                  {sz.label}
-                </button>
-              ))}
-            </div>
-
-            <div className="inline-flex rounded border border-neutral-300 dark:border-neutral-700 overflow-hidden bg-white dark:bg-neutral-950">
-              {(['light', 'sepia', 'dark'] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setPaperTheme(t)}
-                  className={`px-2 py-1 font-semibold capitalize whitespace-nowrap ${
-                    paperTheme === t ? 'bg-[#00652E] text-white' : ''
-                  }`}
-                >
-                  {t}
-                </button>
-              ))}
             </div>
 
             <button
@@ -1076,91 +972,111 @@ export function DetailedWireEPaper({
                   : 'border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 hover:border-[#00652E]'
               }`}
             >
-              {speakingTarget === 'page' ? (
-                <>
-                  <Square className="w-3 h-3" /> Stop
-                </>
-              ) : (
-                <>
-                  <Volume2 className="w-3.5 h-3.5 text-[#00652E] dark:text-[#4ade80]" /> Listen
-                </>
-              )}
+              {speakingTarget === 'page' ? <Square className="w-3 h-3" /> : <Volume2 className="w-3.5 h-3.5 text-[#00652E] dark:text-[#4ade80]" />}
+              <span className="hidden sm:inline">{speakingTarget === 'page' ? 'Stop' : 'Listen'}</span>
             </button>
-
-            {viewMode === 'broadsheet' && (
-              <div className="inline-flex items-center gap-1 px-2 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-mono-tabular">
-                <button type="button" onClick={() => setZoom((z) => Math.max(75, z - 15))} aria-label="Zoom out">
-                  <ZoomOut className="w-3.5 h-3.5" />
-                </button>
-                <span className="px-1">{zoom}%</span>
-                <button type="button" onClick={() => setZoom((z) => Math.min(130, z + 15))} aria-label="Zoom in">
-                  <ZoomIn className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
 
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-semibold whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-semibold hover:border-[#00652E] whitespace-nowrap"
             >
-              <Printer className="w-3.5 h-3.5" /> Print
+              <Printer className="w-3.5 h-3.5 text-[#00652E] dark:text-[#4ade80]" />
+              <span className="hidden sm:inline">{isHi ? 'प्रिंट' : 'Print'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setOptionsOpen((v) => !v)}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded border font-semibold whitespace-nowrap ${
+                optionsOpen
+                  ? 'bg-[#00652E] text-white border-[#00652E]'
+                  : 'border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Display</span>
             </button>
 
             <button
               type="button"
               onClick={() => setFullscreen((f) => !f)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-semibold whitespace-nowrap"
+              aria-label={fullscreen ? 'Exit Focus' : 'Focus Mode'}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-semibold"
             >
               {fullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-              {fullscreen ? 'Exit Focus' : 'Focus'}
             </button>
           </div>
-        </div>
 
-        {/* 25-Page Newspaper Pagination Strip */}
-        {wireData && (
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-xs no-print">
-            <div className="flex items-center gap-2 font-mono-tabular">
-              <button
-                type="button"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-neutral-300 dark:border-neutral-700 disabled:opacity-40 hover:border-[#00652E]"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" /> Prev
-              </button>
-              <span className="font-semibold">
-                Page {wireData.page} / {wireData.totalPages} · {wireData.totalFiltered} Reports Loaded
-              </span>
-              <button
-                type="button"
-                disabled={page >= wireData.totalPages}
-                onClick={() => setPage((p) => Math.min(wireData.totalPages, p + 1))}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded border border-neutral-300 dark:border-neutral-700 disabled:opacity-40 hover:border-[#00652E]"
-              >
-                Next <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
+          {optionsOpen && (
+            <div className="w-full pt-2 mt-1 border-t border-neutral-200 dark:border-neutral-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="inline-flex rounded border border-neutral-300 dark:border-neutral-700 overflow-hidden bg-white dark:bg-neutral-950">
+                  {(
+                    [
+                      { id: 'compact', label: 'A-' },
+                      { id: 'standard', label: 'A' },
+                      { id: 'large', label: 'A+' },
+                    ] as const
+                  ).map((sz) => (
+                    <button
+                      key={sz.id}
+                      type="button"
+                      onClick={() => setTextScale(sz.id)}
+                      className={`px-2 py-0.5 font-semibold ${textScale === sz.id ? 'bg-[#00652E] text-white' : ''}`}
+                    >
+                      {sz.label}
+                    </button>
+                  ))}
+                </div>
 
-            <div className="flex flex-wrap items-center gap-1 font-mono-tabular">
-              {Array.from({ length: wireData.totalPages }, (_, i) => i + 1).map((pNum) => (
+                <div className="inline-flex rounded border border-neutral-300 dark:border-neutral-700 overflow-hidden bg-white dark:bg-neutral-950">
+                  {(['light', 'sepia', 'dark'] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setPaperTheme(t)}
+                      className={`px-2 py-0.5 font-semibold capitalize ${paperTheme === t ? 'bg-[#00652E] text-white' : ''}`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+
+                {viewMode === 'broadsheet' && (
+                  <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-mono-tabular">
+                    <button type="button" onClick={() => setZoom((z) => Math.max(75, z - 15))} aria-label="Zoom out">
+                      <ZoomOut className="w-3.5 h-3.5" />
+                    </button>
+                    <span className="px-1">{zoom}%</span>
+                    <button type="button" onClick={() => setZoom((z) => Math.min(130, z + 15))} aria-label="Zoom in">
+                      <ZoomIn className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
                 <button
-                  key={pNum}
                   type="button"
-                  onClick={() => setPage(pNum)}
-                  className={`px-2 py-0.5 rounded text-[11px] font-semibold border transition-colors ${
-                    pNum === wireData.page
-                      ? 'bg-[#00652E] text-white border-[#00652E]'
-                      : 'border-neutral-200 dark:border-neutral-700 hover:border-[#00652E]'
-                  }`}
+                  disabled={refreshing || loading}
+                  onClick={() => void loadWire(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-semibold disabled:opacity-50"
                 >
-                  {pNum}
+                  <RefreshCw className={`w-3 h-3 ${refreshing ? 'animate-spin' : ''}`} />
+                  Refresh
                 </button>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-semibold"
+                >
+                  <Printer className="w-3 h-3" /> Print
+                </button>
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
 
         {error && (
           <div className="p-4 rounded-lg border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 text-xs text-[#DF2525]">
@@ -1170,21 +1086,12 @@ export function DetailedWireEPaper({
 
         {/* Broadsheet Canvas */}
         {loading && !wireData ? (
-          <div className="p-10 border border-neutral-200 dark:border-neutral-800 rounded-lg text-sm text-neutral-500 space-y-2">
-            <div className="font-semibold text-neutral-900 dark:text-white">
-              {isHi ? '300 समाचारों का हिंदी संस्करण तैयार हो रहा है...' : 'Compiling 300-Dispatch Detailed Edition...'}
-            </div>
-            <p className="text-xs">
-              {isHi
-                ? 'शासन, अर्थव्यवस्था, स्थानीय प्रशासन, शिक्षा, कानून और संस्कृति से जुड़े प्रमाणित समाचार संकलित किए जा रहे हैं।'
-                : 'Gathering live verified multi-beat reports across Governance, Economy, Civic Infra, Education, Law & Culture.'}
-            </p>
+          <div className="p-10 border border-neutral-200 dark:border-neutral-800 rounded-lg text-sm text-neutral-500">
+            {isHi ? 'ई-पेपर तैयार हो रहा है...' : 'Loading E-Paper edition...'}
           </div>
         ) : !wireData ? (
           <div className="p-10 border border-neutral-200 dark:border-neutral-800 rounded-lg text-sm text-neutral-500">
-            {isHi
-              ? '300 समाचारों वाला विस्तृत ई-पेपर खोलने के लिए बाईं ओर से शहर, राज्य या देश चुनें।'
-              : 'Select a location from the directory to open its 300-report detailed E-Paper.'}
+            Select a location on the left to read its E-Paper edition.
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -1194,97 +1101,63 @@ export function DetailedWireEPaper({
                   ? { transform: `scale(${zoom / 100})`, transformOrigin: 'top center' }
                   : undefined
               }
-              className={`epaper-print-page border rounded-lg p-6 sm:p-10 shadow-sm space-y-6 transition-transform ${sheetClass}`}
+              className={`epaper-print-page border rounded-sm p-4 sm:p-7 shadow-sm space-y-5 transition-transform ${sheetClass}`}
             >
-              {/* Broadsheet Header */}
-              <header className="border-b-2 border-[#00652E] pb-1">
-                <div className="border-b border-current/20 pb-3.5 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-                  <div>
-                    <div className="text-xs font-bold uppercase tracking-wider text-[#00652E] dark:text-[#4ade80] flex items-center gap-1.5">
-                      {deskMode === 'worldwire' ? (
-                        <Globe2 className="w-3.5 h-3.5" />
-                      ) : deskMode === 'beacon' ? (
-                        <Landmark className="w-3.5 h-3.5" />
-                      ) : (
-                        <MapPin className="w-3.5 h-3.5" />
-                      )}
-                      <span>
-                        {deskTitle} · {wireData.scope.sublabel}
-                      </span>
-                    </div>
-                    <h2 className="font-editorial text-2xl sm:text-4xl font-extrabold mt-1 tracking-tight">
-                      {deskTitle} — {wireData.scope.label.toUpperCase()}
-                    </h2>
-                    <p className="text-xs opacity-75 mt-1">{deskTagline}</p>
-                  </div>
-
-                  <div className="text-left sm:text-right text-xs font-mono-tabular space-y-1 opacity-90">
-                    <div className="font-semibold">
-                      {isHi
-                        ? `पृष्ठ ${wireData.page} / ${wireData.totalPages} · ${wireData.totalAvailable} समाचार उपलब्ध`
-                        : `Page ${wireData.page} of ${wireData.totalPages} · ${wireData.totalAvailable} Dispatches Indexed`}
-                    </div>
-                    {weather && (
-                      <div className="inline-flex items-center gap-1.5 text-[#00652E] dark:text-[#4ade80] font-semibold">
-                        <CloudSun className="w-3.5 h-3.5" />
-                        <span>
-                          {weather.temperature}°C · {weather.condition} · Wind {weather.windSpeed} km/h
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </header>
-
-              {/* Metadata Strip (Census for City, Capital/Region for State/Country) */}
-              <div className="border-y border-current/15 py-2.5 flex flex-wrap items-center gap-x-6 gap-y-1 text-xs font-mono-tabular opacity-85">
-                {wireData.scope.scopeType === 'city' && (
-                  <>
-                    <span>
-                      2011 Census: <strong>{formatIndianPopulation(wireData.scope.census2011)}</strong>
-                    </span>
-                    <span>
-                      Decadal Change: <strong>{wireData.scope.changePct || '—'}</strong>
-                    </span>
-                    <span>
-                      Coordinates:{' '}
-                      <strong>
-                        {formatCoord(wireData.scope.lat, 'N', 'S')}, {formatCoord(wireData.scope.lon, 'E', 'W')}
-                      </strong>
-                    </span>
-                  </>
-                )}
-                {wireData.scope.scopeType === 'state' && (
-                  <>
-                    <span>
-                      Capital: <strong>{wireData.scope.capital || '—'}</strong>
-                    </span>
-                    <span>
-                      Desk Coverage: <strong>Governance, Economy, Courts, Districts &amp; Society</strong>
-                    </span>
-                  </>
-                )}
-                {wireData.scope.scopeType === 'country' && (
-                  <>
-                    <span>
-                      Region: <strong>{wireData.scope.region || 'Global'}</strong>
-                    </span>
-                    <span>
-                      Capital: <strong>{wireData.scope.capital || '—'}</strong>
-                    </span>
-                    <span>
-                      Coverage: <strong>Politics, Economy, Diplomacy, Science &amp; Society</strong>
-                    </span>
-                  </>
-                )}
-                <span className="ml-auto">
-                  Showing {(wireData.page - 1) * wireData.pageSize + 1}–
-                  {Math.min(wireData.page * wireData.pageSize, wireData.totalFiltered)} of {wireData.totalFiltered}
-                </span>
-              </div>
+              <NewspaperMasthead
+                editionDate={wireData.availableDates?.[0]?.date}
+                editionLabel={[
+                  wireData.scope.label,
+                  wireData.scope.stateName && wireData.scope.stateName !== wireData.scope.label
+                    ? wireData.scope.stateName
+                    : wireData.scope.region && wireData.scope.region !== wireData.scope.label
+                      ? wireData.scope.region
+                      : '',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+                subEditionLabel={deskTitle.toUpperCase()}
+                activeScopeTag={
+                  deskMode === 'worldwire'
+                    ? 'international'
+                    : deskMode === 'our-pride'
+                      ? 'local'
+                      : 'national'
+                }
+                pageNumber={wireData.page}
+                totalPages={wireData.totalPages}
+                storiesCount={dispatches.length}
+                totalStories={wireData.totalAvailable}
+                language={language}
+                paperTheme={paperTheme}
+                weatherText={weather ? `${weather.temperature}°C · ${weather.condition}` : null}
+                leadStory={
+                  dispatches[0]
+                    ? {
+                        title: dispatches[0].title,
+                        category:
+                          deskMode === 'worldwire'
+                            ? isHi
+                              ? 'अंतर्राष्ट्रीय'
+                              : 'INTERNATIONAL'
+                            : deskMode === 'our-pride'
+                              ? isHi
+                                ? 'स्थानीय'
+                                : 'LOCAL'
+                              : isHi
+                                ? 'राष्ट्रीय'
+                                : 'NATIONAL',
+                        imageUrl: dispatches[0].image_url,
+                        sourceName: dispatches[0].source_name,
+                        imageRights: dispatches[0].image_rights,
+                        onClick: () => void openDetailedReport(dispatches[0]),
+                      }
+                    : undefined
+                }
+                onSelectDesk={onSelectDesk}
+              />
 
               {broadsheetAd && (
-                <div className="border border-[#00652E]/40 rounded p-3 text-xs flex flex-wrap items-center justify-between gap-2">
+                <div className="border border-[#00652E]/35 rounded p-3 text-xs flex flex-wrap items-center justify-between gap-2">
                   <span>
                     <strong>Advertisement</strong>
                     {broadsheetAd.advertiser ? ` · ${broadsheetAd.advertiser}` : ''}: {broadsheetAd.title}
@@ -1302,17 +1175,17 @@ export function DetailedWireEPaper({
                 </div>
               )}
 
-              {/* Dispatches Multi-Column Broadsheet Grid */}
+              {/* Classic Newspaper Dispatches Grid */}
               {dispatches.length === 0 ? (
                 <div className="p-6 rounded border border-current/15 text-sm">
-                  No dispatches matched your active filter. Clear the filter or click &ldquo;Refresh 300 Wire&rdquo;.
+                  No stories matched your filter.
                 </div>
               ) : (
                 <div
                   className={
                     viewMode === 'article'
                       ? 'max-w-2xl mx-auto space-y-6'
-                      : 'grid grid-cols-1 md:grid-cols-2 gap-7'
+                      : 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 print:grid-cols-3 gap-x-6 gap-y-5'
                   }
                 >
                   {dispatches.map((art, idx) => {
@@ -1323,17 +1196,21 @@ export function DetailedWireEPaper({
                       .map((p) => p.trim())
                       .filter(Boolean)
                       .slice(0, isLead ? 4 : 2);
-                    const globalIdx = (wireData.page - 1) * wireData.pageSize + idx + 1;
+                    const datelinePrefix = (art.scope_label || wireData.scope.label || deskTitle).toUpperCase();
 
                     return (
                       <article
                         key={art.id}
-                        className={`pb-5 border-b border-current/15 ${isLead ? 'md:col-span-2' : ''}`}
+                        className={`newspaper-story pb-4 border-b border-current/20 ${
+                          isLead
+                            ? 'md:col-span-2 xl:col-span-3 print:col-span-3 border-b-2 border-[#00652E]/60 pb-5'
+                            : viewMode === 'broadsheet'
+                              ? 'xl:border-r xl:border-current/15 xl:pr-5 xl:[&:nth-child(3n+1)]:border-r-0 xl:[&:nth-child(3n+1)]:pr-0 print:border-r print:border-neutral-300 print:pr-4'
+                              : ''
+                        }`}
                       >
-                        <div className="flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wide text-[#00652E] dark:text-[#4ade80] mb-1">
-                          <span className="truncate">
-                            #{globalIdx} · {art.scope_label || wireData.scope.label} · {art.source_name}
-                          </span>
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#DF2525] mb-1 truncate">
+                          {art.scope_label || wireData.scope.label} · {art.source_name}
                         </div>
 
                         <div
@@ -1344,53 +1221,45 @@ export function DetailedWireEPaper({
                           }
                         >
                           {isLead && art.image_url && (
-                            <figure className="md:col-span-5 space-y-1">
-                              <div className="aspect-[4/3] rounded overflow-hidden bg-neutral-100">
-                                <ArticleImage
-                                  src={art.image_url}
-                                  alt={art.title}
-                                  category={art.scope_label}
-                                  sourceName={art.source_name}
-                                  imageRights={art.image_rights}
-                                />
-                              </div>
-                              {art.image_rights && (
-                                <figcaption className="text-[10px] opacity-65 italic">{art.image_rights}</figcaption>
-                              )}
-                            </figure>
+                            <div className="md:col-span-5 aspect-[4/3] overflow-hidden bg-neutral-100 border border-current/15">
+                              <ArticleImage
+                                src={art.image_url}
+                                alt={art.title}
+                                category={art.scope_label}
+                                sourceName={art.source_name}
+                                imageRights={art.image_rights}
+                                showAuthenticBadge={false}
+                              />
+                            </div>
                           )}
 
                           <div className={isLead && art.image_url ? 'md:col-span-7 space-y-2' : 'space-y-2'}>
                             <button
                               type="button"
                               onClick={() => void openDetailedReport(art)}
-                              className={`text-left font-editorial font-bold hover:text-[#00652E] block leading-snug ${
-                                isLead ? 'text-2xl sm:text-[26px]' : 'text-lg sm:text-xl'
+                              className={`text-left font-editorial font-bold hover:text-[#00652E] block leading-tight ${
+                                isLead ? 'text-2xl sm:text-3xl' : 'text-[17px] sm:text-lg'
                               }`}
                             >
                               {art.title}
                             </button>
 
-                            <div className="text-[11px] opacity-70 font-mono-tabular">
+                            <div className="text-[10px] opacity-70 font-mono-tabular">
                               By {art.author || art.source_name}
                               {timeLabel ? ` · ${timeLabel}` : ''}
                             </div>
 
                             {!isLead && idx <= 3 && art.image_url && (
-                              <figure className="space-y-1 my-2">
-                                <div className="aspect-[16/9] rounded overflow-hidden bg-neutral-100">
-                                  <ArticleImage
-                                    src={art.image_url}
-                                    alt={art.title}
-                                    category={art.scope_label}
-                                    sourceName={art.source_name}
-                                    imageRights={art.image_rights}
-                                  />
-                                </div>
-                                {art.image_rights && (
-                                  <figcaption className="text-[10px] opacity-65 italic">{art.image_rights}</figcaption>
-                                )}
-                              </figure>
+                              <div className="aspect-[16/9] overflow-hidden bg-neutral-100 border border-current/15 my-1.5">
+                                <ArticleImage
+                                  src={art.image_url}
+                                  alt={art.title}
+                                  category={art.scope_label}
+                                  sourceName={art.source_name}
+                                  imageRights={art.image_rights}
+                                  showAuthenticBadge={false}
+                                />
+                              </div>
                             )}
 
                             <div className={`space-y-2 opacity-90 text-justify ${bodyScaleClass}`}>
@@ -1403,42 +1272,35 @@ export function DetailedWireEPaper({
                                       : ''
                                   }
                                 >
-                                  {para}
+                                  {pIdx === 0 ? (
+                                    <>
+                                      <span className="font-bold tracking-wide">{datelinePrefix}: </span>
+                                      {para}
+                                    </>
+                                  ) : (
+                                    para
+                                  )}
                                 </p>
                               ))}
                             </div>
 
                             <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-xs no-print">
-                              <div className="flex flex-wrap items-center gap-3">
+                              <div className="flex items-center gap-3">
                                 <button
                                   type="button"
                                   onClick={() => toggleStorySpeech(art.id, art.title, art.summary)}
-                                  className="inline-flex items-center gap-1 font-semibold opacity-80 hover:opacity-100 text-[#00652E] dark:text-[#4ade80] whitespace-nowrap"
+                                  className="inline-flex items-center gap-1 font-semibold text-[#00652E] dark:text-[#4ade80]"
                                 >
-                                  {speakingTarget === art.id ? (
-                                    <>
-                                      <Square className="w-3 h-3" /> Stop
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Volume2 className="w-3.5 h-3.5" /> Listen
-                                    </>
-                                  )}
+                                  {speakingTarget === art.id ? <Square className="w-3 h-3" /> : <Volume2 className="w-3.5 h-3.5" />}
+                                  {speakingTarget === art.id ? 'Stop' : 'Listen'}
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => void copyStoryClip(art.id, art)}
-                                  className="inline-flex items-center gap-1 font-semibold opacity-80 hover:opacity-100 hover:text-[#00652E] whitespace-nowrap"
+                                  className="inline-flex items-center gap-1 font-semibold opacity-75 hover:opacity-100"
                                 >
-                                  {copiedKey === art.id ? (
-                                    <>
-                                      <Check className="w-3.5 h-3.5 text-[#00652E]" /> Copied
-                                    </>
-                                  ) : (
-                                    <>
-                                      <Copy className="w-3.5 h-3.5" /> Copy Clip
-                                    </>
-                                  )}
+                                  {copiedKey === art.id ? <Check className="w-3.5 h-3.5 text-[#00652E]" /> : <Copy className="w-3.5 h-3.5" />}
+                                  {copiedKey === art.id ? 'Copied' : 'Copy'}
                                 </button>
                               </div>
 
@@ -1446,7 +1308,7 @@ export function DetailedWireEPaper({
                                 {art.is_curated && art.slug && (
                                   <Link
                                     to={`/news/${art.slug}`}
-                                    className="font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline whitespace-nowrap"
+                                    className="font-semibold opacity-80 hover:opacity-100 hover:underline"
                                   >
                                     Article Page →
                                   </Link>
@@ -1454,9 +1316,9 @@ export function DetailedWireEPaper({
                                 <button
                                   type="button"
                                   onClick={() => void openDetailedReport(art)}
-                                  className="font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline whitespace-nowrap"
+                                  className="font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline"
                                 >
-                                  Read Detailed Report →
+                                  Read Report →
                                 </button>
                               </div>
                             </div>
@@ -1467,19 +1329,43 @@ export function DetailedWireEPaper({
                   })}
                 </div>
               )}
-
-              <footer className="pt-4 border-t border-current/15 flex flex-wrap items-center justify-between gap-2 text-xs opacity-70 font-mono-tabular">
-                <span>
-                  {deskTitle} · {wireData.scope.label} · Page {wireData.page} of {wireData.totalPages}
-                </span>
-                <span>Maheep News Portal · Detailed 300-Dispatch E-Paper Edition</span>
-              </footer>
             </div>
+          </div>
+        )}
+
+        {/* Simple Bottom Page Navigation */}
+        {wireData && (
+          <div className="flex items-center justify-between pt-2 no-print">
+            <button
+              type="button"
+              disabled={page <= 1}
+              onClick={() => {
+                setPage((p) => Math.max(1, p - 1));
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-neutral-300 dark:border-neutral-700 text-xs font-semibold disabled:opacity-40 hover:border-[#00652E]"
+            >
+              <ChevronLeft className="w-4 h-4" /> Previous Page
+            </button>
+            <span className="text-xs font-mono-tabular text-neutral-500">
+              Page {wireData.page} of {wireData.totalPages}
+            </span>
+            <button
+              type="button"
+              disabled={page >= wireData.totalPages}
+              onClick={() => {
+                setPage((p) => Math.min(wireData.totalPages, p + 1));
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold disabled:opacity-40"
+            >
+              Next Page <ChevronRight className="w-4 h-4" />
+            </button>
           </div>
         )}
       </div>
 
-      {/* Detailed Report Expansion Modal */}
+      {/* Detailed Report Modal */}
       {modalDetail &&
         typeof document !== 'undefined' &&
         createPortal(
@@ -1499,8 +1385,8 @@ export function DetailedWireEPaper({
                 <button
                   type="button"
                   onClick={() => setModalDetail(null)}
-                  aria-label="Close detailed report"
-                  className="p-1.5 rounded-md text-neutral-500 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-200/60 dark:hover:bg-neutral-800"
+                  aria-label="Close report"
+                  className="p-1.5 rounded-md text-neutral-500 hover:text-neutral-900 dark:hover:text-white"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1514,36 +1400,29 @@ export function DetailedWireEPaper({
                 <div className="text-xs text-neutral-500 dark:text-neutral-400 font-mono-tabular flex flex-wrap items-center gap-3">
                   <span>By {modalDetail.author || modalDetail.sourceName}</span>
                   {modalDetail.publishedAt && <span>{formatIndiaDateTime(modalDetail.publishedAt)}</span>}
-                  {modalDetail.imageUrl && (
-                    <VerifiedAuthenticBadge
-                      variant="inline"
-                      sourceName={modalDetail.sourceName}
-                      imageRights={modalDetail.imageRights}
-                      category={modalDetail.scopeLabel}
-                    />
-                  )}
+                  <VerifiedAuthenticBadge
+                    sourceName={modalDetail.sourceName}
+                    imageRights={modalDetail.imageRights}
+                    category={modalDetail.scopeLabel}
+                    variant="inline"
+                  />
                 </div>
 
                 {modalDetail.imageUrl && (
-                  <figure className="space-y-1">
-                    <div className="aspect-[16/9] rounded-lg overflow-hidden bg-neutral-100 dark:bg-neutral-900">
-                      <ArticleImage
-                        src={modalDetail.imageUrl}
-                        alt={modalDetail.title}
-                        category={modalDetail.scopeLabel}
-                        sourceName={modalDetail.sourceName}
-                        imageRights={modalDetail.imageRights}
-                      />
-                    </div>
-                    {modalDetail.imageRights && (
-                      <figcaption className="text-[11px] text-neutral-500 italic">{modalDetail.imageRights}</figcaption>
-                    )}
-                  </figure>
+                  <div className="aspect-[16/9] rounded-lg overflow-hidden bg-neutral-100 dark:bg-neutral-900">
+                    <ArticleImage
+                      src={modalDetail.imageUrl}
+                      alt={modalDetail.title}
+                      category={modalDetail.scopeLabel}
+                      sourceName={modalDetail.sourceName}
+                      imageRights={modalDetail.imageRights}
+                    />
+                  </div>
                 )}
 
                 {loadingDetail && (
                   <p className="text-xs text-[#00652E] dark:text-[#4ade80] font-medium">
-                    Loading extended report details from verified publisher source...
+                    Loading full report...
                   </p>
                 )}
 
@@ -1561,7 +1440,7 @@ export function DetailedWireEPaper({
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold"
                     >
-                      Read Full Publisher Dispatch ({modalDetail.sourceName}) <ExternalLink className="w-3.5 h-3.5" />
+                      Original Source <ExternalLink className="w-3.5 h-3.5" />
                     </a>
                   )}
                   <button
@@ -1569,7 +1448,7 @@ export function DetailedWireEPaper({
                     onClick={() => setModalDetail(null)}
                     className="px-4 py-2 rounded-md border border-neutral-300 dark:border-neutral-700 text-xs font-semibold ml-auto"
                   >
-                    Back to Broadsheet
+                    Close
                   </button>
                 </div>
               </div>

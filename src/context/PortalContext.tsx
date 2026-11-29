@@ -79,13 +79,13 @@ function readStoredEditionPref(): StoredEditionPref {
         date: typeof parsed.date === 'string' ? parsed.date : '',
         localState: typeof parsed.localState === 'string' ? parsed.localState : '',
         localCity: typeof parsed.localCity === 'string' ? parsed.localCity : '',
-        done: Boolean(parsed.done),
+        done: true,
       };
     }
   } catch {
     // Ignore storage failure
   }
-  return { edition: 'all', date: '', localState: '', localCity: '', done: false };
+  return { edition: 'all', date: '', localState: '', localCity: '', done: true };
 }
 
 function writeStoredEditionPref(pref: StoredEditionPref): void {

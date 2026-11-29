@@ -18,6 +18,7 @@ import {
   Printer,
   Search,
   Share2,
+  SlidersHorizontal,
   Square,
   Volume2,
   ZoomIn,
@@ -29,6 +30,7 @@ import { AdSlot } from '../components/AdSlot.tsx';
 import { AeoFaqSection, MAHEEP_EPAPER_FAQS } from '../components/AeoFaqSection.tsx';
 import { ArticleImage } from '../components/ArticleImage.tsx';
 import { DetailedWireEPaper } from '../components/DetailedWireEPaper.tsx';
+import { type MastheadDeskTarget, NewspaperMasthead } from '../components/NewspaperMasthead.tsx';
 import { PublicLayout } from '../components/PublicLayout.tsx';
 import { CANONICAL_ORIGIN, SeoHead } from '../components/SeoHead.tsx';
 import { usePortal } from '../context/PortalContext.tsx';
@@ -128,13 +130,13 @@ function BroadsheetSponsorBox({
       : 'bg-[#EAF5E5]/65 border-[#00652E] text-neutral-950';
 
   const content = (
-    <div className={`border-2 rounded-md p-4 space-y-2.5 ${boxColors}`}>
-      <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider opacity-75 border-b border-current/15 pb-1.5">
-        <span>Advertisement · विज्ञापन</span>
-        {ad.advertiser && <span>Sponsored by {ad.advertiser}</span>}
+    <div className={`border rounded-md p-3.5 space-y-2 ${boxColors}`}>
+      <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider opacity-75">
+        <span>Advertisement</span>
+        {ad.advertiser && <span>{ad.advertiser}</span>}
       </div>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
-        <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           {ad.image_url && (
             <img
               src={ad.image_url}
@@ -143,18 +145,18 @@ function BroadsheetSponsorBox({
               onError={(e) => {
                 e.currentTarget.style.display = 'none';
               }}
-              className="w-24 sm:w-32 h-16 sm:h-20 object-cover rounded border border-current/15 shrink-0 bg-white"
+              className="w-20 h-14 object-cover rounded border border-current/15 shrink-0 bg-white"
             />
           )}
           <div className="min-w-0">
-            <h4 className="font-editorial text-base sm:text-lg font-bold leading-snug">{ad.title}</h4>
-            {ad.description && <p className="text-xs sm:text-sm opacity-85 mt-1 leading-relaxed">{ad.description}</p>}
+            <h4 className="font-editorial text-base font-bold leading-snug">{ad.title}</h4>
+            {ad.description && <p className="text-xs opacity-85 mt-0.5 line-clamp-2">{ad.description}</p>}
           </div>
         </div>
         {ad.target_url && (
-          <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-[#00652E] text-white text-xs font-semibold shrink-0 whitespace-nowrap self-start sm:self-center">
+          <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-[#00652E] text-white text-xs font-semibold shrink-0 whitespace-nowrap self-start sm:self-center">
             {ad.cta_text || 'Learn More'}
-            <ExternalLink className="w-3.5 h-3.5" />
+            <ExternalLink className="w-3 h-3" />
           </span>
         )}
       </div>
@@ -184,7 +186,7 @@ function BroadsheetSponsorBox({
 
 export function EPaperPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { language, setLanguage, readerToken, readerUser, setReaderDrawerOpen, selectedLocalCity } = usePortal();
+  const { language, setLanguage, readerToken, readerUser, selectedLocalCity } = usePortal();
   const isHi = language === 'hi';
 
   const initialSection = parseSectionParam(searchParams.get('section'));
@@ -193,7 +195,6 @@ export function EPaperPage() {
   const [editions, setEditions] = useState<Edition[]>([]);
   const [selectedEdition, setSelectedEdition] = useState<Edition | null>(null);
   const [currentPageIdx, setCurrentPageIdx] = useState(0);
-  const [monthFilter, setMonthFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [translatingPage, setTranslatingPage] = useState(false);
   const [activeAds, setActiveAds] = useState<Advertisement[]>([]);
@@ -202,16 +203,19 @@ export function EPaperPage() {
   const currentPageIdxRef = useRef<number>(0);
   const translatedPageTokensRef = useRef<Set<string>>(new Set());
 
-  // Smart Reader Controls
+  // Reader Controls
   const [zoom, setZoom] = useState<number>(100);
   const [paperTheme, setPaperTheme] = useState<PaperTheme>('light');
   const [viewMode, setViewMode] = useState<ReaderViewMode>('broadsheet');
   const [textScale, setTextScale] = useState<TextScale>('standard');
   const [fullscreen, setFullscreen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [sidebarTab, setSidebarTab] = useState<'pages' | 'index' | 'archive'>('pages');
+  const [monthFilter, setMonthFilter] = useState('');
+  const [showShortcuts, setShowShortcuts] = useState(false);
   const [pageSaved, setPageSaved] = useState(false);
   const [speakingTarget, setSpeakingTarget] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [sharedLinkNotice, setSharedLinkNotice] = useState(false);
 
   // Archive Search
@@ -257,7 +261,6 @@ export function EPaperPage() {
     let active = true;
     setLoading(true);
     const params = new URLSearchParams();
-    if (monthFilter) params.set('month', monthFilter);
     params.set('lang', language);
     const activeDateParam = selectedDateRef.current || searchParams.get('date') || '';
     if (activeDateParam) params.set('date', activeDateParam);
@@ -302,7 +305,7 @@ export function EPaperPage() {
     return () => {
       active = false;
     };
-  }, [monthFilter, language]);
+  }, [language]);
 
   const pages: EditionPage[] = useMemo(() => {
     if (!selectedEdition) return [];
@@ -314,10 +317,18 @@ export function EPaperPage() {
     }
   }, [selectedEdition]);
 
+  const filteredEditions = useMemo(
+    () =>
+      monthFilter
+        ? editions.filter((ed) => ed.edition_date.startsWith(monthFilter))
+        : editions,
+    [editions, monthFilter],
+  );
+
   const activePage = pages[currentPageIdx] || pages[0];
   const broadsheetAd = activeAds.length > 0 ? activeAds[currentPageIdx % activeAds.length] : null;
 
-  // Lazily translate the active page if user flips to another page or selects another date in Hindi/English
+  // Lazily translate active page when switching language
   useEffect(() => {
     if (paperSection !== 'broadsheet') return;
     if (language !== 'hi' && language !== 'en') {
@@ -378,7 +389,7 @@ export function EPaperPage() {
     };
   }, [paperSection, selectedEdition?.id, currentPageIdx, language]);
 
-  // Track reader continue-from-last-page progress + free local saved check
+  // Progress & bookmark check
   useEffect(() => {
     if (!selectedEdition || !activePage) return;
     setPageSaved(isEpaperPageSavedLocally(selectedEdition.edition_date, activePage.pageNumber));
@@ -396,7 +407,7 @@ export function EPaperPage() {
     });
   }, [readerToken, selectedEdition?.edition_date, activePage?.pageNumber]);
 
-  // Keyboard page navigation, theme cycle, focus mode & shortcuts help
+  // Keyboard page flip, Focus (F), Paper Theme (T), Help (?), and Escape
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) {
@@ -406,20 +417,21 @@ export function EPaperPage() {
         setCurrentPageIdx((i) => Math.min(pages.length - 1, i + 1));
       } else if (e.key === 'ArrowLeft' && currentPageIdx > 0) {
         setCurrentPageIdx((i) => Math.max(0, i - 1));
-      } else if (e.key === 'Escape') {
-        if (fullscreen) setFullscreen(false);
-        if (shortcutsOpen) setShortcutsOpen(false);
       } else if (e.key.toLowerCase() === 'f') {
-        setFullscreen((v) => !v);
+        setFullscreen((f) => !f);
       } else if (e.key.toLowerCase() === 't') {
         setPaperTheme((curr) => (curr === 'light' ? 'sepia' : curr === 'sepia' ? 'dark' : 'light'));
       } else if (e.key === '?') {
-        setShortcutsOpen((v) => !v);
+        setShowShortcuts((s) => !s);
+      } else if (e.key === 'Escape') {
+        if (showShortcuts) setShowShortcuts(false);
+        if (fullscreen) setFullscreen(false);
+        if (optionsOpen) setOptionsOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [currentPageIdx, pages.length, fullscreen, shortcutsOpen]);
+  }, [currentPageIdx, pages.length, fullscreen, optionsOpen, showShortcuts]);
 
   const handleDateChange = (dateVal: string, pageNum = 1) => {
     const found = editions.find((e) => e.edition_date === dateVal);
@@ -479,7 +491,7 @@ export function EPaperPage() {
         await navigator.share({ title: shareTitle, text: activePage.sectionTitle, url });
         return;
       } catch {
-        // User dismissed or unsupported, fall through to clipboard
+        // Fallback to clipboard
       }
     }
     try {
@@ -487,7 +499,7 @@ export function EPaperPage() {
       setSharedLinkNotice(true);
       window.setTimeout(() => setSharedLinkNotice(false), 2200);
     } catch {
-      // Ignore clipboard error
+      // Ignore
     }
   };
 
@@ -548,7 +560,7 @@ export function EPaperPage() {
         setCopiedKey((curr) => (curr === key ? null : curr));
       }, 2000);
     } catch {
-      // Clipboard unavailable in restricted browser context
+      // Ignore
     }
   };
 
@@ -573,14 +585,36 @@ export function EPaperPage() {
       ? 'text-[17px] sm:text-lg leading-[1.75]'
       : 'text-base leading-relaxed';
 
-  const clickableIndex = pages.flatMap((p, pIdx) =>
-    p.articles.slice(0, 3).map((a) => ({
-      pageNumber: p.pageNumber,
-      pageIdx: pIdx,
-      sectionTitle: p.sectionTitle,
-      title: a.title,
-    })),
-  );
+  const selectEditionDesk = (desk: MastheadDeskTarget) => {
+    setPaperSection(desk);
+    if (desk === 'broadsheet') {
+      setSearchParams(
+        selectedEdition ? { date: selectedEdition.edition_date, page: String(currentPageIdx + 1) } : {},
+        { replace: true },
+      );
+    } else if (desk === 'beacon') {
+      setSearchParams({ section: 'beacon', scopeType: 'country', slug: 'india' }, { replace: true });
+    } else if (desk === 'our-pride') {
+      const city = searchParams.get('city') || selectedLocalCity || 'mumbai';
+      setSearchParams({ section: 'our-pride', scopeType: 'city', slug: city, city }, { replace: true });
+    } else {
+      setSearchParams({ section: 'worldwire', scopeType: 'country', slug: 'united-states' }, { replace: true });
+    }
+  };
+
+  const activeScopeTag = (() => {
+    const sec = (activePage?.sectionTitle || '').toLowerCase();
+    if (sec.includes('world') || sec.includes('international') || sec.includes('global') || sec.includes('विश्व') || sec.includes('अंतर्राष्ट्रीय')) {
+      return 'international' as const;
+    }
+    if (sec.includes('city') || sec.includes('local') || sec.includes('pride') || sec.includes('स्थानीय') || sec.includes('शहर')) {
+      return 'local' as const;
+    }
+    if (sec.includes('national') || sec.includes('state') || sec.includes('beacon') || sec.includes('राष्ट्रीय')) {
+      return 'national' as const;
+    }
+    return 'all' as const;
+  })();
 
   const epaperSeoTitle =
     paperSection === 'beacon'
@@ -603,7 +637,7 @@ export function EPaperPage() {
           { name: 'Best E-Paper Site — Maheep E-Paper', path: '/epaper' },
         ]}
         faqItems={MAHEEP_EPAPER_FAQS}
-        speakableSelectors={['h1', '.aeo-answer-block']}
+        speakableSelectors={['h1']}
         jsonLd={{
           '@context': 'https://schema.org',
           '@type': 'WebApplication',
@@ -616,203 +650,113 @@ export function EPaperPage() {
         }}
       />
 
-      <div className={`${fullscreen ? 'max-w-6xl' : 'max-w-7xl'} mx-auto px-4 sm:px-6 py-8 space-y-6`}>
-        {/* Controls Toolbar */}
+      <div className={`${fullscreen ? 'max-w-6xl' : 'max-w-7xl'} mx-auto px-4 sm:px-6 py-6 space-y-5`}>
+        {/* Clean Header + Desk Tabs + Language + PDF */}
         {!fullscreen && (
-          <div className="pb-6 border-b border-neutral-200 dark:border-neutral-800 flex flex-col lg:flex-row lg:items-end justify-between gap-4 no-print">
-            <div>
-              <p className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80]">
-                {isHi
-                  ? 'ई-पेपर स्मार्ट रीडर · संपूर्ण हिंदी डिजिटल समाचार पत्र'
-                  : 'ई-पेपर स्मार्ट रीडर · Detailed Digital Broadsheet'}
-              </p>
-              <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-neutral-950 dark:text-white mt-1">
-                {isHi ? 'महीप दैनिक ई-पेपर एवं आर्काइव' : 'Maheep Daily E-Paper & Archive'}
-              </h1>
-              <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400">
-                {isHi
-                  ? 'पूर्ण बहु-स्तंभ हिंदी व अंग्रेज़ी समाचार पत्र, स्रोत विवरण, आर्टिकल मोड और प्रिंट/पीडीएफ सुविधा के साथ।'
-                  : 'Full multi-column newspaper editions with complete stories, source attribution, Article Mode, and PDF export.'}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              {/* Inline Newspaper Language Switcher */}
-              <div
-                className="inline-flex rounded border border-neutral-300 dark:border-neutral-700 overflow-hidden bg-white dark:bg-neutral-900 text-xs"
-                role="group"
-                aria-label="Newspaper Language"
-              >
-                {(['all', 'en', 'hi'] as const).map((langOpt) => (
-                  <button
-                    key={langOpt}
-                    type="button"
-                    onClick={() => setLanguage(langOpt)}
-                    className={`px-2.5 py-1.5 font-semibold whitespace-nowrap transition-colors ${
-                      language === langOpt
-                        ? 'bg-[#00652E] text-white'
-                        : 'text-neutral-700 dark:text-neutral-300 hover:bg-[#EAF5E5] dark:hover:bg-neutral-800'
-                    }`}
-                  >
-                    {langOpt === 'all' ? 'All' : langOpt === 'en' ? 'English' : 'हिन्दी'}
-                  </button>
-                ))}
+          <div className="pb-4 border-b border-neutral-200 dark:border-neutral-800 space-y-4 no-print">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h1 className="font-editorial text-2xl sm:text-3xl font-bold text-neutral-950 dark:text-white">
+                  {isHi ? 'महीप दैनिक ई-पेपर' : 'Maheep Daily E-Paper'}
+                </h1>
+                <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-400">
+                  {isHi ? '25 पृष्ठ · प्रति पृष्ठ 15 विस्तृत समाचार (375 समाचार प्रति संस्करण)' : 'Free 25-page daily broadsheet · 15 stories per page (375 total)'}
+                </p>
               </div>
 
-              {paperSection === 'broadsheet' && (
-                <>
-                  <label className="flex items-center gap-1.5 text-xs font-medium text-neutral-700 dark:text-neutral-300">
-                    <Calendar className="w-4 h-4 text-[#00652E]" />
-                    <input
-                      type="month"
-                      value={monthFilter}
-                      onChange={(e) => setMonthFilter(e.target.value)}
-                      className="px-2.5 py-1.5 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-xs"
-                    />
-                  </label>
-
-                  {editions.length > 0 && (
-                    <select
-                      value={selectedEdition?.edition_date || ''}
-                      onChange={(e) => handleDateChange(e.target.value)}
-                      aria-label="Select edition date"
-                      className="px-3 py-1.5 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-xs font-mono-tabular"
+              <div className="flex flex-wrap items-center gap-2">
+                <div
+                  className="inline-flex rounded-md border border-neutral-300 dark:border-neutral-700 overflow-hidden bg-white dark:bg-neutral-900 text-xs"
+                  role="group"
+                  aria-label="Newspaper Language"
+                >
+                  {(['all', 'en', 'hi'] as const).map((langOpt) => (
+                    <button
+                      key={langOpt}
+                      type="button"
+                      onClick={() => setLanguage(langOpt)}
+                      className={`px-2.5 py-1.5 font-semibold whitespace-nowrap transition-colors ${
+                        language === langOpt
+                          ? 'bg-[#00652E] text-white'
+                          : 'text-neutral-700 dark:text-neutral-300 hover:bg-[#EAF5E5] dark:hover:bg-neutral-800'
+                      }`}
                     >
-                      {editions.map((ed) => (
-                        <option key={ed.id} value={ed.edition_date}>
-                          {ed.edition_date} — {ed.page_count} {isHi ? 'पृष्ठ' : 'Pages'} · {ed.article_count}{' '}
-                          {isHi ? 'समाचार' : 'Reports'}
-                        </option>
-                      ))}
-                    </select>
-                  )}
+                      {langOpt === 'all' ? 'All' : langOpt === 'en' ? 'English' : 'हिन्दी'}
+                    </button>
+                  ))}
+                </div>
 
-                  {selectedEdition && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => downloadEditionPdf(selectedEdition, activeAds)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold transition-colors whitespace-nowrap"
-                      >
-                        <Download className="w-3.5 h-3.5" /> PDF
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => window.print()}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded border border-neutral-300 dark:border-neutral-700 text-xs font-semibold hover:border-[#00652E] whitespace-nowrap"
-                      >
-                        <Printer className="w-3.5 h-3.5" /> {isHi ? 'प्रिंट' : 'Print'}
-                      </button>
-                      <a
-                        href={`/api/editions/${selectedEdition.id}/html?lang=${encodeURIComponent(language)}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded border border-neutral-300 dark:border-neutral-700 text-xs font-semibold hover:border-[#00652E] whitespace-nowrap"
-                      >
-                        <ExternalLink className="w-3.5 h-3.5" /> Full HTML
-                      </a>
-                    </>
-                  )}
-                </>
-              )}
+                {paperSection === 'broadsheet' && selectedEdition && (
+                  <button
+                    type="button"
+                    onClick={() => downloadEditionPdf(selectedEdition, activeAds)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5" /> PDF
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        )}
 
-        {/* E-Newspaper Edition Mode Switcher: Full Broadsheet vs Beacon / Our Pride / WorldWire 300 */}
-        {!fullscreen && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-neutral-200 dark:border-neutral-800 pb-4 no-print">
+            {/* Clean 4-Desk Switcher */}
             <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="E-Newspaper Edition Section">
               <button
                 type="button"
                 role="tab"
                 aria-selected={paperSection === 'broadsheet'}
-                onClick={() => {
-                  setPaperSection('broadsheet');
-                  setSearchParams(
-                    selectedEdition ? { date: selectedEdition.edition_date, page: String(currentPageIdx + 1) } : {},
-                    { replace: true },
-                  );
-                }}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                onClick={() => selectEditionDesk('broadsheet')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
                   paperSection === 'broadsheet'
                     ? 'bg-[#00652E] text-white'
-                    : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 hover:border-[#00652E] border border-neutral-200 dark:border-neutral-800'
+                    : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 hover:bg-[#EAF5E5] dark:hover:bg-neutral-800'
                 }`}
               >
-                <BookOpen className="w-4 h-4" />
-                {isHi ? 'पूर्ण ब्रॉडशीट संस्करण' : 'Full Broadsheet Edition'}
+                <BookOpen className="w-3.5 h-3.5" />
+                {isHi ? 'पूर्ण ई-पेपर' : 'Full Paper'}
               </button>
               <button
                 type="button"
                 role="tab"
                 aria-selected={paperSection === 'beacon'}
-                onClick={() => {
-                  setPaperSection('beacon');
-                  setSearchParams({ section: 'beacon', scopeType: 'country', slug: 'india' }, { replace: true });
-                }}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                onClick={() => selectEditionDesk('beacon')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
                   paperSection === 'beacon'
                     ? 'bg-[#00652E] text-white'
-                    : 'bg-[#EAF5E5]/70 dark:bg-[#00451F]/30 text-[#00652E] dark:text-[#4ade80] border border-[#00652E]/30 hover:bg-[#00652E] hover:text-white'
+                    : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 hover:bg-[#EAF5E5] dark:hover:bg-neutral-800'
                 }`}
               >
-                <Landmark className="w-4 h-4" />
-                {isHi ? 'द बीकन · भारत एवं 36 राज्य (300 समाचार)' : 'The Beacon · India & 36 States (300/State)'}
+                <Landmark className="w-3.5 h-3.5" />
+                {isHi ? 'द बीकन · राष्ट्रीय व राज्य' : 'The Beacon · National'}
               </button>
               <button
                 type="button"
                 role="tab"
                 aria-selected={paperSection === 'our-pride'}
-                onClick={() => {
-                  setPaperSection('our-pride');
-                  const city = searchParams.get('city') || selectedLocalCity || 'mumbai';
-                  setSearchParams({ section: 'our-pride', scopeType: 'city', slug: city, city }, { replace: true });
-                }}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                onClick={() => selectEditionDesk('our-pride')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
                   paperSection === 'our-pride'
                     ? 'bg-[#00652E] text-white'
-                    : 'bg-[#EAF5E5]/70 dark:bg-[#00451F]/30 text-[#00652E] dark:text-[#4ade80] border border-[#00652E]/30 hover:bg-[#00652E] hover:text-white'
+                    : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 hover:bg-[#EAF5E5] dark:hover:bg-neutral-800'
                 }`}
               >
-                <MapPin className="w-4 h-4" />
-                {isHi ? 'अवर प्राइड · 339 शहर (300/शहर)' : 'Our Pride · 339 Cities (300/City)'}
+                <MapPin className="w-3.5 h-3.5" />
+                {isHi ? 'अवर प्राइड · स्थानीय शहर' : 'Our Pride · Local'}
               </button>
               <button
                 type="button"
                 role="tab"
                 aria-selected={paperSection === 'worldwire'}
-                onClick={() => {
-                  setPaperSection('worldwire');
-                  setSearchParams({ section: 'worldwire', scopeType: 'country', slug: 'united-states' }, { replace: true });
-                }}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                onClick={() => selectEditionDesk('worldwire')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
                   paperSection === 'worldwire'
                     ? 'bg-[#00652E] text-white'
-                    : 'bg-[#EAF5E5]/70 dark:bg-[#00451F]/30 text-[#00652E] dark:text-[#4ade80] border border-[#00652E]/30 hover:bg-[#00652E] hover:text-white'
+                    : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 hover:bg-[#EAF5E5] dark:hover:bg-neutral-800'
                 }`}
               >
-                <Globe2 className="w-4 h-4" />
-                {isHi ? 'वर्ल्डवायर · 50 देश (300/देश)' : 'WorldWire · 50 Countries (300/Country)'}
+                <Globe2 className="w-3.5 h-3.5" />
+                {isHi ? 'वर्ल्डवायर · अंतर्राष्ट्रीय' : 'WorldWire · International'}
               </button>
             </div>
-            <span className="text-xs text-neutral-500 dark:text-neutral-400">
-              {isHi
-                ? paperSection === 'our-pride'
-                  ? '339 भारतीय शहरों के लिए प्रत्येक शहर के 300 विस्तृत स्थानीय समाचार'
-                  : paperSection === 'beacon'
-                    ? 'भारत एवं सभी 36 राज्यों/केंद्र शासित प्रदेशों के 300 विस्तृत समाचार'
-                    : paperSection === 'worldwire'
-                      ? 'विश्व के 50 देशों के लिए प्रत्येक देश के 300 अंतरराष्ट्रीय समाचार'
-                      : 'राष्ट्रीय, अंतरराष्ट्रीय, शहर/राज्य, व्यापार एवं खेल का संपूर्ण हिंदी संस्करण'
-                : paperSection === 'our-pride'
-                  ? '300 detailed local reports per city across 339 Indian cities'
-                  : paperSection === 'beacon'
-                    ? '300 detailed national & state reports across India & 36 States/UTs'
-                    : paperSection === 'worldwire'
-                      ? '300 detailed international reports per country across 50 world nations'
-                      : 'Complete multi-page national, international, Our Pride, business & sports broadsheet'}
-            </span>
           </div>
         )}
 
@@ -854,837 +798,842 @@ export function EPaperPage() {
               if (nextScopeType === 'city') qp.city = nextSlug;
               setSearchParams(qp, { replace: true });
             }}
+            onSelectDesk={selectEditionDesk}
             broadsheetAd={broadsheetAd}
           />
         ) : (
           <>
-        {/* Resume Last Read Page Banner */}
-        {!fullscreen &&
-          readerUser?.last_epaper_edition &&
-          selectedEdition &&
-          (readerUser.last_epaper_edition !== selectedEdition.edition_date ||
-            (readerUser.last_epaper_page || 1) !== currentPageIdx + 1) && (
-            <div className="p-3 rounded-lg bg-[#EAF5E5] dark:bg-[#00451F]/30 border border-[#00652E]/25 flex flex-wrap items-center justify-between gap-2 text-xs no-print">
-              <span className="text-neutral-800 dark:text-neutral-200">
-                Continue reading from your last session: <strong>{readerUser.last_epaper_edition}</strong> · Page{' '}
-                <strong>{readerUser.last_epaper_page}</strong>
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  handleDateChange(readerUser.last_epaper_edition || '', readerUser.last_epaper_page || 1)
-                }
-                className="px-3 py-1 rounded bg-[#00652E] text-white font-semibold"
-              >
-                Resume Page {readerUser.last_epaper_page}
-              </button>
-            </div>
-          )}
-
-        {/* Newspaper Archive Search */}
-        {!fullscreen && (
-          <div className="space-y-3 no-print">
-            <form onSubmit={runArchiveSearch} className="flex flex-col sm:flex-row gap-2">
-              <div className="relative flex-1">
-                <input
-                  type="search"
-                  value={archiveQuery}
-                  onChange={(e) => setArchiveQuery(e.target.value)}
-                  placeholder="Search inside all newspaper editions (headline, topic, or state)..."
-                  className="w-full pl-9 pr-3 py-2 text-xs rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900"
-                />
-                <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              </div>
-              <button
-                type="submit"
-                disabled={searchingArchive}
-                className="px-4 py-2 rounded-md bg-[#00652E] text-white text-xs font-semibold whitespace-nowrap"
-              >
-                {searchingArchive ? 'Searching...' : 'Search Editions'}
-              </button>
-              {showArchiveResults && (
-                <button
-                  type="button"
-                  onClick={() => setShowArchiveResults(false)}
-                  className="px-3 py-2 rounded-md border border-neutral-300 dark:border-neutral-700 text-xs font-semibold"
-                >
-                  Close Results
-                </button>
-              )}
-            </form>
-
-            {showArchiveResults && (
-              <div className="p-4 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 space-y-2 max-h-64 overflow-y-auto">
-                <div className="text-xs font-bold text-neutral-600 dark:text-neutral-300">
-                  Archive Search Matches ({archiveHits.length})
-                </div>
-                {archiveHits.length === 0 ? (
-                  <p className="text-xs text-neutral-500">No stories matched &quot;{archiveQuery}&quot; inside stored editions.</p>
-                ) : (
-                  <div className="divide-y divide-neutral-100 dark:divide-neutral-800">
-                    {archiveHits.map((hit, idx) => (
-                      <button
-                        key={`${hit.edition_date}-${hit.pageNumber}-${idx}`}
-                        type="button"
-                        onClick={() => {
-                          handleDateChange(hit.edition_date, hit.pageNumber);
-                          setShowArchiveResults(false);
-                        }}
-                        className="w-full text-left py-2 hover:text-[#00652E] flex items-center justify-between gap-3 text-xs"
-                      >
-                        <span className="font-semibold truncate">{hit.title}</span>
-                        <span className="font-mono-tabular text-neutral-500 shrink-0">
-                          {hit.edition_date} · Page {hit.pageNumber} ({hit.sectionTitle})
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
-
-        {!fullscreen && <AdSlot placement="epaper_banner" />}
-
-        {loading ? (
-          <div className="py-12 text-sm text-neutral-500">
-            {isHi ? 'हिंदी ई-पेपर संस्करण तैयार हो रहा है...' : 'Loading digital editions...'}
-          </div>
-        ) : !selectedEdition || !activePage ? (
-          <div className="p-10 border border-neutral-200 dark:border-neutral-800 rounded-lg text-center">
-            <p className="text-base font-medium">No editions published for the selected archive filter.</p>
-            {monthFilter && (
-              <button
-                type="button"
-                onClick={() => setMonthFilter('')}
-                className="mt-3 px-4 py-2 rounded bg-[#00652E] text-white text-xs font-semibold"
-              >
-                Show All Archive Editions
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Sidebar: Pages + Clickable Newspaper Index + Previous Editions */}
-            {!fullscreen && (
-              <aside className="lg:col-span-3 space-y-4 no-print">
-                <div className="border border-neutral-200 dark:border-neutral-800 rounded-lg p-4 bg-white dark:bg-neutral-900">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-500 mb-3">
-                    {isHi ? `संस्करण पृष्ठ (${pages.length})` : `Edition Pages (${pages.length})`}
-                  </h2>
-                  <div className="space-y-1.5">
-                    {pages.map((p, idx) => (
-                      <button
-                        key={p.pageNumber}
-                        type="button"
-                        onClick={() => setCurrentPageIdx(idx)}
-                        className={`w-full text-left px-3 py-2 rounded-md text-xs transition-colors flex items-center justify-between gap-2 ${
-                          idx === currentPageIdx
-                            ? 'bg-[#00652E] text-white font-semibold'
-                            : 'hover:bg-[#EAF5E5] dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300'
-                        }`}
-                      >
-                        <span className="truncate">{p.sectionTitle}</span>
-                        <span className="font-mono-tabular shrink-0">P.{p.pageNumber}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <div className="mt-3 space-y-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPaperSection('beacon');
-                        setSearchParams({ section: 'beacon', scopeType: 'country', slug: 'india' }, { replace: true });
-                      }}
-                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md bg-[#EAF5E5] dark:bg-[#00451F]/40 text-[#00652E] dark:text-[#4ade80] text-xs font-semibold hover:bg-[#00652E] hover:text-white transition-colors"
-                    >
-                      <Landmark className="w-3.5 h-3.5" />
-                      The Beacon · 300/State →
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const city = selectedLocalCity || 'mumbai';
-                        setPaperSection('our-pride');
-                        setSearchParams(
-                          { section: 'our-pride', scopeType: 'city', slug: city, city },
-                          { replace: true },
-                        );
-                      }}
-                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md bg-[#EAF5E5] dark:bg-[#00451F]/40 text-[#00652E] dark:text-[#4ade80] text-xs font-semibold hover:bg-[#00652E] hover:text-white transition-colors"
-                    >
-                      <MapPin className="w-3.5 h-3.5" />
-                      Our Pride · 300/City →
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPaperSection('worldwire');
-                        setSearchParams(
-                          { section: 'worldwire', scopeType: 'country', slug: 'united-states' },
-                          { replace: true },
-                        );
-                      }}
-                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md bg-[#EAF5E5] dark:bg-[#00451F]/40 text-[#00652E] dark:text-[#4ade80] text-xs font-semibold hover:bg-[#00652E] hover:text-white transition-colors"
-                    >
-                      <Globe2 className="w-3.5 h-3.5" />
-                      WorldWire · 300/Country →
-                    </button>
-                  </div>
-                </div>
-
-                {/* Clickable Newspaper Index */}
-                <div className="border border-neutral-200 dark:border-neutral-800 rounded-lg p-4 bg-white dark:bg-neutral-900">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-500 mb-3">
-                    Clickable Edition Index
-                  </h2>
-                  <div className="space-y-2 max-h-60 overflow-y-auto">
-                    {clickableIndex.map((item, i) => (
-                      <button
-                        key={i}
-                        type="button"
-                        onClick={() => setCurrentPageIdx(item.pageIdx)}
-                        className="w-full text-left text-xs pb-2 border-b border-neutral-100 dark:border-neutral-800 last:border-0 hover:text-[#00652E] transition-colors"
-                      >
-                        <div className="text-[10px] font-mono-tabular text-[#00652E] dark:text-[#4ade80]">
-                          P.{item.pageNumber} · {item.sectionTitle}
-                        </div>
-                        <div className="font-medium line-clamp-2 mt-0.5">{item.title}</div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="border border-neutral-200 dark:border-neutral-800 rounded-lg p-4 bg-white dark:bg-neutral-900">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-neutral-500 mb-3">
-                    Previous Editions
-                  </h2>
-                  <div className="space-y-2 max-h-56 overflow-y-auto">
-                    {editions.map((ed) => (
-                      <button
-                        key={ed.id}
-                        type="button"
-                        onClick={() => handleDateChange(ed.edition_date)}
-                        className={`w-full text-left p-2.5 rounded border text-xs transition-colors ${
-                          ed.id === selectedEdition.id
-                            ? 'border-[#00652E] bg-[#EAF5E5]/60 dark:bg-[#00451F]/30'
-                            : 'border-neutral-200 dark:border-neutral-800 hover:border-[#00652E]/40'
-                        }`}
-                      >
-                        <div className="font-mono-tabular font-semibold text-neutral-900 dark:text-neutral-100">
-                          {ed.edition_date}
-                        </div>
-                        <div className="text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
-                          {ed.page_count} Pages · {ed.article_count} Detailed Stories
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </aside>
-            )}
-
-            {/* Reader Canvas */}
-            <div className={`${fullscreen ? 'lg:col-span-12' : 'lg:col-span-9'} space-y-4`}>
-              {/* Smart Controls Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-3 bg-neutral-100 dark:bg-neutral-900 px-4 py-2.5 rounded-lg no-print">
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={currentPageIdx === 0}
-                    onClick={() => setCurrentPageIdx((i) => Math.max(0, i - 1))}
-                    className="inline-flex items-center gap-1 text-xs font-semibold disabled:opacity-40 hover:text-[#00652E]"
-                  >
-                    <ChevronLeft className="w-4 h-4" /> Prev
-                  </button>
-                  <select
-                    aria-label="Jump directly to page"
-                    value={currentPageIdx}
-                    onChange={(e) => setCurrentPageIdx(Number(e.target.value) || 0)}
-                    className="px-2 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-xs font-mono-tabular font-semibold"
-                  >
-                    {pages.map((p, idx) => (
-                      <option key={p.pageNumber} value={idx}>
-                        Page {p.pageNumber} / {pages.length} · {p.sectionTitle}
-                      </option>
-                    ))}
-                  </select>
-                  <span className="text-[11px] font-mono-tabular text-neutral-500 hidden sm:inline">
-                    {selectedEdition.edition_date}
+            {/* Optional Resume Session Note */}
+            {!fullscreen &&
+              readerUser?.last_epaper_edition &&
+              selectedEdition &&
+              (readerUser.last_epaper_edition !== selectedEdition.edition_date ||
+                (readerUser.last_epaper_page || 1) !== currentPageIdx + 1) && (
+                <div className="p-3 rounded-lg bg-[#EAF5E5] dark:bg-[#00451F]/30 border border-[#00652E]/25 flex flex-wrap items-center justify-between gap-2 text-xs no-print">
+                  <span className="text-neutral-800 dark:text-neutral-200">
+                    Continue reading from Page <strong>{readerUser.last_epaper_page}</strong> ({readerUser.last_epaper_edition})
                   </span>
-                  {translatingPage && (
-                    <span className="text-[11px] font-semibold text-[#00652E] dark:text-[#4ade80]">
-                      {isHi ? 'पृष्ठ अनुवाद हो रहा है...' : 'Translating page...'}
-                    </span>
-                  )}
                   <button
                     type="button"
-                    disabled={currentPageIdx >= pages.length - 1}
-                    onClick={() => setCurrentPageIdx((i) => Math.min(pages.length - 1, i + 1))}
-                    className="inline-flex items-center gap-1 text-xs font-semibold disabled:opacity-40 hover:text-[#00652E]"
+                    onClick={() =>
+                      handleDateChange(readerUser.last_epaper_edition || '', readerUser.last_epaper_page || 1)
+                    }
+                    className="px-3 py-1 rounded bg-[#00652E] text-white font-semibold"
                   >
-                    Next <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  {/* View Mode: Broadsheet vs Article Mode */}
-                  <div className="inline-flex rounded border border-neutral-300 dark:border-neutral-700 overflow-hidden bg-white dark:bg-neutral-950">
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('broadsheet')}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 font-semibold ${
-                        viewMode === 'broadsheet' ? 'bg-[#00652E] text-white' : ''
-                      }`}
-                    >
-                      <BookOpen className="w-3 h-3" /> Page
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setViewMode('article')}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1 font-semibold ${
-                        viewMode === 'article' ? 'bg-[#00652E] text-white' : ''
-                      }`}
-                    >
-                      <FileText className="w-3 h-3" /> Article Mode
-                    </button>
-                  </div>
-
-                  {/* Type Comfort Scale (A- / A / A+) */}
-                  <div
-                    className="inline-flex rounded border border-neutral-300 dark:border-neutral-700 overflow-hidden bg-white dark:bg-neutral-950"
-                    role="group"
-                    aria-label="Reading font size"
-                  >
-                    {(
-                      [
-                        { id: 'compact', label: 'A-' },
-                        { id: 'standard', label: 'A' },
-                        { id: 'large', label: 'A+' },
-                      ] as const
-                    ).map((sz) => (
-                      <button
-                        key={sz.id}
-                        type="button"
-                        onClick={() => setTextScale(sz.id)}
-                        className={`px-2 py-1 font-semibold whitespace-nowrap ${
-                          textScale === sz.id ? 'bg-[#00652E] text-white' : ''
-                        }`}
-                      >
-                        {sz.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Personal Paper Theme */}
-                  <div className="inline-flex rounded border border-neutral-300 dark:border-neutral-700 overflow-hidden bg-white dark:bg-neutral-950">
-                    {(['light', 'sepia', 'dark'] as const).map((t) => (
-                      <button
-                        key={t}
-                        type="button"
-                        onClick={() => setPaperTheme(t)}
-                        className={`px-2 py-1 font-semibold capitalize whitespace-nowrap ${
-                          paperTheme === t ? 'bg-[#00652E] text-white' : ''
-                        }`}
-                      >
-                        {t}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Audio Narration */}
-                  <button
-                    type="button"
-                    onClick={togglePageSpeech}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded border font-semibold whitespace-nowrap ${
-                      speakingTarget === 'page'
-                        ? 'bg-[#00652E] text-white border-[#00652E]'
-                        : 'border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 hover:border-[#00652E]'
-                    }`}
-                  >
-                    {speakingTarget === 'page' ? (
-                      <>
-                        <Square className="w-3 h-3" /> Stop Audio
-                      </>
-                    ) : (
-                      <>
-                        <Volume2 className="w-3.5 h-3.5 text-[#00652E] dark:text-[#4ade80]" /> Listen Page
-                      </>
-                    )}
-                  </button>
-
-                  {/* Zoom Controls */}
-                  {viewMode === 'broadsheet' && (
-                    <div className="inline-flex items-center gap-1 px-2 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-mono-tabular">
-                      <button
-                        type="button"
-                        onClick={() => setZoom((z) => Math.max(75, z - 15))}
-                        aria-label="Zoom out"
-                        className="hover:text-[#00652E]"
-                      >
-                        <ZoomOut className="w-3.5 h-3.5" />
-                      </button>
-                      <span className="px-1">{zoom}%</span>
-                      <button
-                        type="button"
-                        onClick={() => setZoom((z) => Math.min(130, z + 15))}
-                        aria-label="Zoom in"
-                        className="hover:text-[#00652E]"
-                      >
-                        <ZoomIn className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={bookmarkCurrentPage}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded border font-semibold whitespace-nowrap ${
-                      pageSaved
-                        ? 'bg-[#00652E] text-white border-[#00652E]'
-                        : 'border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950'
-                    }`}
-                  >
-                    <Bookmark className="w-3 h-3" />
-                    {pageSaved ? 'Page Saved' : 'Bookmark Page'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={shareCurrentEdition}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-semibold whitespace-nowrap hover:border-[#00652E]"
-                    title="Share this E-Paper page"
-                  >
-                    {sharedLinkNotice ? <Check className="w-3 h-3 text-[#00652E]" /> : <Share2 className="w-3 h-3" />}
-                    {sharedLinkNotice ? 'Link Copied' : 'Share'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setFullscreen((f) => !f)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-semibold whitespace-nowrap"
-                    title="Distraction-free fullscreen reading (F)"
-                  >
-                    {fullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-                    {fullscreen ? 'Exit Focus' : 'Focus'}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setShortcutsOpen((v) => !v)}
-                    aria-label="Toggle keyboard shortcuts"
-                    title="Keyboard Shortcuts (?)"
-                    className={`inline-flex items-center gap-1 px-2 py-1 rounded border font-semibold whitespace-nowrap ${
-                      shortcutsOpen
-                        ? 'bg-[#00652E] text-white border-[#00652E]'
-                        : 'border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950'
-                    }`}
-                  >
-                    <HelpCircle className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              {shortcutsOpen && (
-                <div className="px-4 py-2.5 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-600 dark:text-neutral-300 no-print">
-                  <div className="flex flex-wrap items-center gap-4">
-                    <span><strong className="font-mono-tabular">← / →</strong> Flip Page</span>
-                    <span><strong className="font-mono-tabular">T</strong> Theme (Light/Sepia/Dark)</span>
-                    <span><strong className="font-mono-tabular">F</strong> Focus Mode</span>
-                    <span><strong className="font-mono-tabular">Ctrl+K</strong> Quick Jump Anywhere</span>
-                    <span><strong className="font-mono-tabular">Esc</strong> Exit Focus</span>
-                  </div>
-                  <button type="button" onClick={() => setShortcutsOpen(false)} className="text-[#00652E] font-semibold hover:underline">
-                    Hide
+                    Resume
                   </button>
                 </div>
               )}
 
-              {/* Thin Edition Progress Strip */}
-              <div className="h-[2px] w-full bg-neutral-200 dark:bg-neutral-800 overflow-hidden rounded-full no-print">
-                <div
-                  className="h-full bg-[#00652E] dark:bg-[#4ade80] transition-all duration-300"
-                  style={{ width: `${((currentPageIdx + 1) / Math.max(1, pages.length)) * 100}%` }}
-                />
+            {!fullscreen && <AdSlot placement="epaper_banner" />}
+
+            {loading ? (
+              <div className="py-12 text-sm text-neutral-500">
+                {isHi ? 'ई-पेपर लोड हो रहा है...' : 'Loading today’s E-Paper...'}
               </div>
+            ) : !selectedEdition || !activePage ? (
+              <div className="p-10 border border-neutral-200 dark:border-neutral-800 rounded-lg text-center">
+                <p className="text-base font-medium">No editions available yet.</p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                {/* Tabbed Left Sidebar: Pages (25) | Edition Index | Previous Editions Archive */}
+                {!fullscreen && (
+                  <aside className="lg:col-span-3 space-y-4 no-print">
+                    <div className="border border-neutral-200 dark:border-neutral-800 rounded-lg p-4 bg-white dark:bg-neutral-900 space-y-3">
+                      <div
+                        className="grid grid-cols-3 rounded-md border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950 p-0.5 text-[11px] font-semibold"
+                        role="tablist"
+                        aria-label="E-Paper Navigation Tabs"
+                      >
+                        {(
+                          [
+                            { id: 'pages', label: isHi ? `पृष्ठ (${pages.length})` : `Pages (${pages.length})` },
+                            { id: 'index', label: isHi ? 'अनुक्रमणिका' : 'Index' },
+                            { id: 'archive', label: isHi ? 'संग्रह' : 'Archive' },
+                          ] as const
+                        ).map((t) => (
+                          <button
+                            key={t.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={sidebarTab === t.id}
+                            onClick={() => setSidebarTab(t.id)}
+                            className={`py-1.5 rounded text-center transition-colors ${
+                              sidebarTab === t.id
+                                ? 'bg-[#00652E] text-white'
+                                : 'text-neutral-600 dark:text-neutral-300 hover:text-[#00652E]'
+                            }`}
+                          >
+                            {t.label}
+                          </button>
+                        ))}
+                      </div>
 
-              {/* Clean Article Reader Mode vs Broadsheet Sheet */}
-              {viewMode === 'article' ? (
-                <div className={`rounded-lg border p-6 sm:p-10 space-y-6 ${sheetClass}`}>
-                  <div className="border-b border-current/15 pb-3 flex flex-wrap items-center justify-between gap-2 text-xs font-mono-tabular">
-                    <span>
-                      Clean Article Mode · {activePage.sectionTitle} · {selectedEdition.edition_date}
-                    </span>
-                    <span>
-                      Page {activePage.pageNumber} of {pages.length} · {activePage.articles.length} Detailed Reports
-                    </span>
-                  </div>
-
-                  {broadsheetAd && <BroadsheetSponsorBox ad={broadsheetAd} paperTheme={paperTheme} />}
-
-                  <div className="max-w-2xl mx-auto space-y-8">
-                    {activePage.articles.map((art, idx) => {
-                      const { standfirst, paragraphs, readMins } = getDetailedStoryBody(art.summary, art.content);
-                      const timeLabel = formatIndiaDateTime(art.published_at);
-                      const metaParts = [
-                        art.category_name || 'News',
-                        art.city_name ? art.city_name.replace(' (town)', '') : '',
-                        art.state_name || '',
-                        art.subtopic || '',
-                        art.source_name || 'Maheep Desk',
-                      ].filter(Boolean);
-
-                      return (
-                        <article key={idx} className="pb-8 border-b border-current/15 last:border-0 space-y-3">
-                          <div className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80]">
-                            {metaParts.join(' · ')}
-                          </div>
-                          {art.slug ? (
-                            <Link
-                              to={`/news/${art.slug}`}
-                              className="font-editorial text-2xl sm:text-3xl font-bold hover:text-[#00652E] block leading-tight"
-                            >
-                              {art.title}
-                            </Link>
-                          ) : (
-                            <h3 className="font-editorial text-2xl sm:text-3xl font-bold leading-tight">{art.title}</h3>
-                          )}
-                          <div className="text-xs opacity-70 font-mono-tabular">
-                            By {art.author || 'Editorial Desk'}
-                            {timeLabel ? ` · ${timeLabel}` : ''} · {readMins} min read
-                          </div>
-                          {art.image_url && (
-                            <figure className="space-y-1">
-                              <div className="aspect-[16/9] rounded overflow-hidden bg-neutral-100">
-                                <ArticleImage
-                                  src={art.image_url}
-                                  alt={art.title}
-                                  category={art.category_name}
-                                  sourceName={art.source_name}
-                                  imageRights={art.image_rights}
-                                />
-                              </div>
-                              {art.image_rights && (
-                                <figcaption className="text-[11px] opacity-65 italic">{art.image_rights}</figcaption>
-                              )}
-                            </figure>
-                          )}
-                          {standfirst && (
-                            <p className="text-base font-semibold leading-relaxed opacity-95">{standfirst}</p>
-                          )}
-                          <div className={`space-y-3 opacity-90 ${articleScaleClass}`}>
-                            {paragraphs.map((para, pIdx) => (
-                              <p key={pIdx}>{para}</p>
-                            ))}
-                          </div>
-                          <div className="flex flex-wrap items-center justify-between gap-3 text-xs pt-2">
-                            <div className="flex flex-wrap items-center gap-3">
-                              {art.source_url && (
-                                <a
-                                  href={art.source_url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 font-semibold opacity-75 hover:opacity-100 hover:underline"
-                                >
-                                  Original Source ({art.source_name}) <ExternalLink className="w-3 h-3" />
-                                </a>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => toggleStorySpeech(`art-${idx}`, art.title, art.summary)}
-                                className="inline-flex items-center gap-1 font-semibold opacity-80 hover:opacity-100 text-[#00652E] dark:text-[#4ade80] whitespace-nowrap"
+                      {sidebarTab === 'pages' && (
+                        <>
+                          {editions.length > 0 && (
+                            <div>
+                              <label htmlFor="epaper-date-select" className="block text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1">
+                                {isHi ? 'संस्करण तिथि' : 'Edition Date'}
+                              </label>
+                              <select
+                                id="epaper-date-select"
+                                value={selectedEdition?.edition_date || ''}
+                                onChange={(e) => handleDateChange(e.target.value)}
+                                className="w-full px-2.5 py-1.5 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-xs font-mono-tabular"
                               >
-                                {speakingTarget === `art-${idx}` ? (
-                                  <>
-                                    <Square className="w-3 h-3" /> Stop
-                                  </>
-                                ) : (
-                                  <>
-                                    <Volume2 className="w-3.5 h-3.5" /> Listen
-                                  </>
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => copyStoryClip(`art-${idx}`, art)}
-                                className="inline-flex items-center gap-1 font-semibold opacity-80 hover:opacity-100 hover:text-[#00652E] whitespace-nowrap"
-                              >
-                                {copiedKey === `art-${idx}` ? (
-                                  <>
-                                    <Check className="w-3.5 h-3.5 text-[#00652E]" /> Copied
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy className="w-3.5 h-3.5" /> Copy Clip
-                                  </>
-                                )}
-                              </button>
+                                {editions.map((ed) => (
+                                  <option key={ed.id} value={ed.edition_date}>
+                                    {ed.edition_date} ({ed.page_count} Pages · {ed.article_count} Stories)
+                                  </option>
+                                ))}
+                              </select>
                             </div>
-                            {art.slug && (
-                              <Link to={`/news/${art.slug}`} className="font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline ml-auto whitespace-nowrap">
-                                Open Full Interactive Report →
-                              </Link>
+                          )}
+
+                          <form onSubmit={runArchiveSearch} className="relative">
+                            <input
+                              type="search"
+                              value={archiveQuery}
+                              onChange={(e) => setArchiveQuery(e.target.value)}
+                              placeholder={isHi ? 'ई-पेपर में खोजें...' : 'Search inside E-Paper...'}
+                              className="w-full pl-8 pr-3 py-1.5 text-xs rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950"
+                            />
+                            <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                          </form>
+
+                          {showArchiveResults && (
+                            <div className="p-2.5 rounded border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950 space-y-1.5 max-h-48 overflow-y-auto text-xs">
+                              <div className="flex items-center justify-between font-semibold text-neutral-600 dark:text-neutral-300">
+                                <span>{searchingArchive ? 'Searching...' : `${archiveHits.length} Matches`}</span>
+                                <button type="button" onClick={() => setShowArchiveResults(false)} className="text-[#00652E] hover:underline">
+                                  Close
+                                </button>
+                              </div>
+                              {archiveHits.map((hit, idx) => (
+                                <button
+                                  key={`${hit.edition_date}-${hit.pageNumber}-${idx}`}
+                                  type="button"
+                                  onClick={() => {
+                                    handleDateChange(hit.edition_date, hit.pageNumber);
+                                    setShowArchiveResults(false);
+                                  }}
+                                  className="w-full text-left py-1 border-t border-neutral-200 dark:border-neutral-800 hover:text-[#00652E]"
+                                >
+                                  <div className="font-medium line-clamp-1">{hit.title}</div>
+                                  <div className="text-[10px] text-neutral-500 font-mono-tabular">
+                                    {hit.edition_date} · Page {hit.pageNumber}
+                                  </div>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          <div className="pt-2 border-t border-neutral-200 dark:border-neutral-800">
+                            <div className="flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400 mb-2">
+                              <span className="font-semibold">{isHi ? `पृष्ठ (${pages.length})` : `Pages (${pages.length})`}</span>
+                              <span className="font-mono-tabular">{activePage.articles.length} stories/pg</span>
+                            </div>
+                            <div className="space-y-1 max-h-[480px] overflow-y-auto pr-1">
+                              {pages.map((p, idx) => (
+                                <button
+                                  key={p.pageNumber}
+                                  type="button"
+                                  onClick={() => setCurrentPageIdx(idx)}
+                                  className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors flex items-center justify-between gap-2 ${
+                                    idx === currentPageIdx
+                                      ? 'bg-[#00652E] text-white font-semibold'
+                                      : 'hover:bg-[#EAF5E5] dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300'
+                                  }`}
+                                >
+                                  <span className="truncate">{p.sectionTitle}</span>
+                                  <span className="font-mono-tabular shrink-0 opacity-80">
+                                    P.{p.pageNumber}
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </>
+                      )}
+
+                      {sidebarTab === 'index' && (
+                        <div className="space-y-1.5 max-h-[540px] overflow-y-auto pr-1">
+                          <div className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400 pb-1">
+                            Clickable Edition Index · {selectedEdition.edition_date}
+                          </div>
+                          {pages.map((p, idx) => (
+                            <button
+                              key={p.pageNumber}
+                              type="button"
+                              onClick={() => {
+                                setCurrentPageIdx(idx);
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
+                              className={`w-full text-left p-2.5 rounded border text-xs transition-colors space-y-0.5 ${
+                                idx === currentPageIdx
+                                  ? 'border-[#00652E] bg-[#EAF5E5]/70 dark:bg-[#00451F]/30'
+                                  : 'border-neutral-200 dark:border-neutral-800 hover:border-[#00652E]/60'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2 font-semibold text-[#00652E] dark:text-[#4ade80]">
+                                <span className="truncate">Page {p.pageNumber} · {p.sectionTitle}</span>
+                                <span className="font-mono-tabular text-[10px] shrink-0">{p.articles.length} stories</span>
+                              </div>
+                              {p.articles[0]?.title && (
+                                <div className="text-[11px] text-neutral-600 dark:text-neutral-400 line-clamp-1">
+                                  {p.articles[0].title}
+                                </div>
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {sidebarTab === 'archive' && (
+                        <div className="space-y-3">
+                          <div>
+                            <label htmlFor="epaper-month-filter" className="flex items-center gap-1.5 text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-1">
+                              <Calendar className="w-3.5 h-3.5" /> Filter by Month
+                            </label>
+                            <div className="flex items-center gap-1.5">
+                              <input
+                                id="epaper-month-filter"
+                                type="month"
+                                value={monthFilter}
+                                onChange={(e) => setMonthFilter(e.target.value)}
+                                className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono-tabular rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950"
+                              />
+                              {monthFilter && (
+                                <button
+                                  type="button"
+                                  onClick={() => setMonthFilter('')}
+                                  className="px-2 py-1.5 text-xs font-semibold text-[#00652E] hover:underline"
+                                >
+                                  All
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="space-y-1.5 max-h-[460px] overflow-y-auto pr-1">
+                            {filteredEditions.length === 0 ? (
+                              <p className="text-xs text-neutral-500 py-4 text-center">No editions for selected month.</p>
+                            ) : (
+                              filteredEditions.map((ed) => {
+                                const isSel = ed.edition_date === selectedEdition.edition_date;
+                                return (
+                                  <div
+                                    key={ed.id}
+                                    className={`p-2.5 rounded border text-xs flex items-center justify-between gap-2 ${
+                                      isSel
+                                        ? 'border-[#00652E] bg-[#EAF5E5]/70 dark:bg-[#00451F]/30'
+                                        : 'border-neutral-200 dark:border-neutral-800'
+                                    }`}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDateChange(ed.edition_date, 1)}
+                                      className="text-left flex-1 min-w-0"
+                                    >
+                                      <div className="font-mono-tabular font-semibold text-neutral-950 dark:text-white">
+                                        {ed.edition_date}
+                                      </div>
+                                      <div className="text-[11px] text-neutral-500 font-mono-tabular">
+                                        {ed.page_count} Pages · {ed.article_count} Stories
+                                      </div>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => downloadEditionPdf(ed, activeAds)}
+                                      title="Download PDF"
+                                      className="p-1.5 rounded border border-neutral-300 dark:border-neutral-700 hover:border-[#00652E] text-[#00652E] dark:text-[#4ade80]"
+                                    >
+                                      <Download className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                );
+                              })
                             )}
                           </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <div
-                    key={`${selectedEdition.id}-p${activePage.pageNumber}`}
-                    style={{
-                      transform: `scale(${zoom / 100})`,
-                      transformOrigin: 'top center',
-                    }}
-                    className={`epaper-print-page border rounded-lg p-6 sm:p-10 shadow-sm transition-transform ${sheetClass}`}
-                  >
-                    <div className="border-b-2 border-[#00652E] pb-1 mb-5">
-                      <div className="border-b border-current/20 pb-3.5 flex flex-col sm:flex-row sm:items-end justify-between gap-2">
-                        <div>
-                          <div className="font-editorial text-2xl sm:text-3xl font-extrabold text-[#00652E] dark:text-[#4ade80] tracking-tight">
-                            {isHi ? 'महीप न्यूज़ पोर्टल · हिंदी संस्करण' : 'MAHEEP NEWS PORTAL'}
-                          </div>
-                          <p className="text-xs opacity-75">
-                            {isHi
-                              ? 'सच के साथ, जनता के विश्वास के साथ · भारत और विश्व के समाचार · विस्तृत ब्रॉडशीट संस्करण'
-                              : 'सच के साथ, जनता के विश्वास के साथ · News from India & Beyond · Detailed Broadsheet Edition'}
-                          </p>
                         </div>
-                        <div className="text-left sm:text-right text-xs font-mono-tabular opacity-85">
-                          <div className="font-semibold">{activePage.sectionTitle}</div>
-                          <div>
-                            {isHi
-                              ? `संस्करण: ${selectedEdition.edition_date} · पृष्ठ ${activePage.pageNumber} / ${pages.length} · ${activePage.articles.length} समाचार`
-                              : `Edition: ${selectedEdition.edition_date} · Page ${activePage.pageNumber} of ${pages.length} · ${activePage.articles.length} Stories`}
-                          </div>
-                        </div>
-                      </div>
+                      )}
+                    </div>
+                  </aside>
+                )}
+
+                {/* Reader Canvas */}
+                <div className={`${fullscreen ? 'lg:col-span-12' : 'lg:col-span-9'} space-y-4`}>
+                  {/* Clean Single Reader Bar */}
+                  <div className="relative flex flex-wrap items-center justify-between gap-2 bg-neutral-100 dark:bg-neutral-900 px-3.5 py-2 rounded-lg no-print">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={currentPageIdx === 0}
+                        onClick={() => setCurrentPageIdx((i) => Math.max(0, i - 1))}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold disabled:opacity-40 hover:text-[#00652E]"
+                      >
+                        <ChevronLeft className="w-4 h-4" /> Prev
+                      </button>
+                      <select
+                        aria-label="Select page"
+                        value={currentPageIdx}
+                        onChange={(e) => setCurrentPageIdx(Number(e.target.value) || 0)}
+                        className="px-2 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-xs font-mono-tabular font-semibold max-w-[200px]"
+                      >
+                        {pages.map((p, idx) => (
+                          <option key={p.pageNumber} value={idx}>
+                            Page {p.pageNumber} / {pages.length} · {p.sectionTitle}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={currentPageIdx >= pages.length - 1}
+                        onClick={() => setCurrentPageIdx((i) => Math.min(pages.length - 1, i + 1))}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold disabled:opacity-40 hover:text-[#00652E]"
+                      >
+                        Next <ChevronRight className="w-4 h-4" />
+                      </button>
+                      {translatingPage && (
+                        <span className="text-[11px] font-semibold text-[#00652E] dark:text-[#4ade80]">
+                          {isHi ? 'अनुवाद हो रहा है...' : 'Translating...'}
+                        </span>
+                      )}
                     </div>
 
-                    {/* Broadsheet Page Ad (Front Page Top / Inner Pages) */}
-                    {broadsheetAd && (
-                      <div className="mb-6">
-                        <BroadsheetSponsorBox ad={broadsheetAd} paperTheme={paperTheme} />
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <div className="inline-flex rounded border border-neutral-300 dark:border-neutral-700 overflow-hidden bg-white dark:bg-neutral-950">
+                        <button
+                          type="button"
+                          onClick={() => setViewMode('broadsheet')}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 font-semibold ${
+                            viewMode === 'broadsheet' ? 'bg-[#00652E] text-white' : ''
+                          }`}
+                        >
+                          <BookOpen className="w-3 h-3" /> Page
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setViewMode('article')}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 font-semibold ${
+                            viewMode === 'article' ? 'bg-[#00652E] text-white' : ''
+                          }`}
+                        >
+                          <FileText className="w-3 h-3" /> Article
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={togglePageSpeech}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded border font-semibold whitespace-nowrap ${
+                          speakingTarget === 'page'
+                            ? 'bg-[#00652E] text-white border-[#00652E]'
+                            : 'border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 hover:border-[#00652E]'
+                        }`}
+                      >
+                        {speakingTarget === 'page' ? <Square className="w-3 h-3" /> : <Volume2 className="w-3.5 h-3.5 text-[#00652E] dark:text-[#4ade80]" />}
+                        <span className="hidden sm:inline">{speakingTarget === 'page' ? 'Stop' : 'Listen'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={bookmarkCurrentPage}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded border font-semibold whitespace-nowrap ${
+                          pageSaved
+                            ? 'bg-[#00652E] text-white border-[#00652E]'
+                            : 'border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950'
+                        }`}
+                      >
+                        <Bookmark className="w-3 h-3" />
+                        <span className="hidden sm:inline">{pageSaved ? 'Saved' : 'Save'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => window.print()}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-semibold hover:border-[#00652E] whitespace-nowrap"
+                      >
+                        <Printer className="w-3.5 h-3.5 text-[#00652E] dark:text-[#4ade80]" />
+                        <span className="hidden sm:inline">{isHi ? 'प्रिंट' : 'Print'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setOptionsOpen((v) => !v)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded border font-semibold whitespace-nowrap ${
+                          optionsOpen
+                            ? 'bg-[#00652E] text-white border-[#00652E]'
+                            : 'border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950'
+                        }`}
+                      >
+                        <SlidersHorizontal className="w-3.5 h-3.5" />
+                        <span>Display</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setFullscreen((f) => !f)}
+                        aria-label={fullscreen ? 'Exit Focus' : 'Focus Mode'}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-semibold whitespace-nowrap"
+                      >
+                        {fullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+
+                    {/* Clean Display & Tools Popover */}
+                    {optionsOpen && (
+                      <div className="w-full pt-2 mt-1 border-t border-neutral-200 dark:border-neutral-800 flex flex-wrap items-center justify-between gap-3 text-xs">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-neutral-500">Text:</span>
+                            <div className="inline-flex rounded border border-neutral-300 dark:border-neutral-700 overflow-hidden bg-white dark:bg-neutral-950">
+                              {(
+                                [
+                                  { id: 'compact', label: 'A-' },
+                                  { id: 'standard', label: 'A' },
+                                  { id: 'large', label: 'A+' },
+                                ] as const
+                              ).map((sz) => (
+                                <button
+                                  key={sz.id}
+                                  type="button"
+                                  onClick={() => setTextScale(sz.id)}
+                                  className={`px-2 py-0.5 font-semibold ${textScale === sz.id ? 'bg-[#00652E] text-white' : ''}`}
+                                >
+                                  {sz.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-neutral-500">Paper:</span>
+                            <div className="inline-flex rounded border border-neutral-300 dark:border-neutral-700 overflow-hidden bg-white dark:bg-neutral-950">
+                              {(['light', 'sepia', 'dark'] as const).map((t) => (
+                                <button
+                                  key={t}
+                                  type="button"
+                                  onClick={() => setPaperTheme(t)}
+                                  className={`px-2 py-0.5 font-semibold capitalize ${paperTheme === t ? 'bg-[#00652E] text-white' : ''}`}
+                                >
+                                  {t}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          {viewMode === 'broadsheet' && (
+                            <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-mono-tabular">
+                              <button type="button" onClick={() => setZoom((z) => Math.max(75, z - 15))} aria-label="Zoom out">
+                                <ZoomOut className="w-3.5 h-3.5" />
+                              </button>
+                              <span className="px-1">{zoom}%</span>
+                              <button type="button" onClick={() => setZoom((z) => Math.min(130, z + 15))} aria-label="Zoom in">
+                                <ZoomIn className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          <a
+                            href={`/api/editions/${encodeURIComponent(selectedEdition.id)}/html?lang=${encodeURIComponent(language)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-semibold hover:border-[#00652E]"
+                          >
+                            <ExternalLink className="w-3 h-3" /> Full HTML
+                          </a>
+                          <button
+                            type="button"
+                            onClick={shareCurrentEdition}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-semibold"
+                          >
+                            {sharedLinkNotice ? <Check className="w-3 h-3 text-[#00652E]" /> : <Share2 className="w-3 h-3" />}
+                            {sharedLinkNotice ? 'Copied' : 'Share Page'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => window.print()}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-semibold"
+                          >
+                            <Printer className="w-3 h-3" /> Print
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowShortcuts((s) => !s)}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded border font-semibold ${
+                              showShortcuts
+                                ? 'bg-[#00652E] text-white border-[#00652E]'
+                                : 'border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950'
+                            }`}
+                          >
+                            <HelpCircle className="w-3 h-3" /> Shortcuts
+                          </button>
+                        </div>
                       </div>
                     )}
 
-                    {/* Newspaper Detailed Multi-Column Grid */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-7">
-                      {activePage.articles.map((art, idx) => {
-                        const { standfirst, paragraphs, wordCount, readMins } = getDetailedStoryBody(
-                          art.summary,
-                          art.content,
-                        );
-                        const timeLabel = formatIndiaDateTime(art.published_at);
-                        const isLead = idx === 0;
-                        const metaParts = [
-                          art.category_name || 'News',
-                          art.city_name ? art.city_name.replace(' (town)', '') : '',
-                          art.state_name || '',
-                          art.subtopic || '',
-                          art.source_name || 'Maheep Desk',
-                        ].filter(Boolean);
+                    {showShortcuts && (
+                      <div className="w-full pt-2 mt-1 border-t border-neutral-200 dark:border-neutral-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-600 dark:text-neutral-300">
+                        <div className="flex flex-wrap items-center gap-3">
+                          <span><kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 font-mono-tabular">←</kbd> / <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 font-mono-tabular">→</kbd> Turn page</span>
+                          <span><kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 font-mono-tabular">F</kbd> Focus Mode</span>
+                          <span><kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 font-mono-tabular">T</kbd> Paper Theme</span>
+                          <span><kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 font-mono-tabular">?</kbd> Shortcuts</span>
+                          <span><kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 font-mono-tabular">Esc</kbd> Close</span>
+                        </div>
+                        <button type="button" onClick={() => setShowShortcuts(false)} className="text-[#00652E] font-semibold hover:underline">
+                          Hide
+                        </button>
+                      </div>
+                    )}
+                  </div>
 
-                        return (
-                          <article
-                            key={`${art.title}-${idx}`}
-                            className={`pb-6 border-b border-current/15 ${isLead ? 'md:col-span-2' : ''}`}
-                          >
-                            <div className="text-[11px] font-bold uppercase tracking-wide text-[#00652E] dark:text-[#4ade80] mb-1">
-                              {metaParts.join(' · ')}
-                            </div>
+                  {/* Clean Article Reader Mode vs Classic Broadsheet Newspaper */}
+                  {viewMode === 'article' ? (
+                    <div className={`epaper-print-page rounded-lg border p-5 sm:p-8 space-y-6 ${sheetClass}`}>
+                      <NewspaperMasthead
+                        editionDate={selectedEdition.edition_date}
+                        editionLabel={activePage.sectionTitle}
+                        subEditionLabel={isHi ? 'दैनिक ई-संस्करण' : 'DAILY BROADSHEET'}
+                        activeScopeTag={activeScopeTag}
+                        pageNumber={activePage.pageNumber}
+                        totalPages={pages.length}
+                        storiesCount={activePage.articles.length}
+                        totalStories={selectedEdition.article_count || pages.length * 15}
+                        language={language}
+                        paperTheme={paperTheme}
+                        leadStory={
+                          activePage.articles[0]
+                            ? {
+                                title: activePage.articles[0].title,
+                                category: activePage.articles[0].category_name,
+                                imageUrl: activePage.articles[0].image_url,
+                                sourceName: activePage.articles[0].source_name,
+                                imageRights: activePage.articles[0].image_rights,
+                                href: activePage.articles[0].slug
+                                  ? `/news/${activePage.articles[0].slug}`
+                                  : undefined,
+                              }
+                            : undefined
+                        }
+                        onSelectDesk={selectEditionDesk}
+                      />
 
-                            <div className={isLead ? 'grid grid-cols-1 md:grid-cols-12 gap-5 items-start' : 'space-y-3'}>
-                              {isLead && art.image_url && (
-                                <figure className="md:col-span-5 space-y-1">
-                                  <div className="aspect-[4/3] rounded overflow-hidden bg-neutral-100">
-                                    <ArticleImage
-                                      src={art.image_url}
-                                      alt={art.title}
-                                      category={art.category_name}
-                                      sourceName={art.source_name}
-                                      imageRights={art.image_rights}
-                                    />
-                                  </div>
-                                  {art.image_rights && (
-                                    <figcaption className="text-[10px] opacity-65 italic">{art.image_rights}</figcaption>
-                                  )}
-                                </figure>
+                      {broadsheetAd && <BroadsheetSponsorBox ad={broadsheetAd} paperTheme={paperTheme} />}
+
+                      <div className="max-w-2xl mx-auto space-y-8">
+                        {activePage.articles.map((art, idx) => {
+                          const { standfirst, paragraphs, readMins } = getDetailedStoryBody(art.summary, art.content);
+                          const timeLabel = formatIndiaDateTime(art.published_at);
+                          const metaParts = [
+                            art.category_name || 'News',
+                            art.city_name ? art.city_name.replace(' (town)', '') : '',
+                            art.state_name || '',
+                            art.source_name || 'Maheep Desk',
+                          ].filter(Boolean);
+
+                          return (
+                            <article key={idx} className="newspaper-story pb-8 border-b border-current/15 last:border-0 space-y-3">
+                              <div className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80]">
+                                {metaParts.join(' · ')}
+                              </div>
+                              {art.slug ? (
+                                <Link
+                                  to={`/news/${art.slug}`}
+                                  className="font-editorial text-2xl sm:text-3xl font-bold hover:text-[#00652E] block leading-tight"
+                                >
+                                  {art.title}
+                                </Link>
+                              ) : (
+                                <h3 className="font-editorial text-2xl sm:text-3xl font-bold leading-tight">{art.title}</h3>
                               )}
-
-                              <div className={isLead && art.image_url ? 'md:col-span-7 space-y-2.5' : 'space-y-2.5'}>
-                                {art.slug ? (
-                                  <Link
-                                    to={`/news/${art.slug}`}
-                                    className={`font-editorial font-bold hover:text-[#00652E] block leading-snug ${
-                                      isLead ? 'text-2xl sm:text-[26px]' : 'text-lg sm:text-xl'
-                                    }`}
+                              <div className="text-xs opacity-70 font-mono-tabular">
+                                By {art.author || 'Editorial Desk'}
+                                {timeLabel ? ` · ${timeLabel}` : ''} · {readMins} min read
+                              </div>
+                              {art.image_url && (
+                                <div className="aspect-[16/9] rounded overflow-hidden bg-neutral-100">
+                                  <ArticleImage
+                                    src={art.image_url}
+                                    alt={art.title}
+                                    category={art.category_name}
+                                    sourceName={art.source_name}
+                                    imageRights={art.image_rights}
+                                    showAuthenticBadge={false}
+                                  />
+                                </div>
+                              )}
+                              {standfirst && (
+                                <p className="text-base font-semibold leading-relaxed opacity-95">{standfirst}</p>
+                              )}
+                              <div className={`space-y-3 opacity-90 ${articleScaleClass}`}>
+                                {paragraphs.map((para, pIdx) => (
+                                  <p key={pIdx}>{para}</p>
+                                ))}
+                              </div>
+                              <div className="flex flex-wrap items-center justify-between gap-3 text-xs pt-2 no-print">
+                                <div className="flex items-center gap-3">
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleStorySpeech(`art-${idx}`, art.title, art.summary)}
+                                    className="inline-flex items-center gap-1 font-semibold text-[#00652E] dark:text-[#4ade80]"
                                   >
-                                    {art.title}
+                                    {speakingTarget === `art-${idx}` ? <Square className="w-3 h-3" /> : <Volume2 className="w-3.5 h-3.5" />}
+                                    {speakingTarget === `art-${idx}` ? 'Stop' : 'Listen'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => copyStoryClip(`art-${idx}`, art)}
+                                    className="inline-flex items-center gap-1 font-semibold opacity-80 hover:opacity-100"
+                                  >
+                                    {copiedKey === `art-${idx}` ? <Check className="w-3.5 h-3.5 text-[#00652E]" /> : <Copy className="w-3.5 h-3.5" />}
+                                    {copiedKey === `art-${idx}` ? 'Copied' : 'Copy'}
+                                  </button>
+                                </div>
+                                {art.slug && (
+                                  <Link to={`/news/${art.slug}`} className="font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline">
+                                    Read Full Story →
                                   </Link>
-                                ) : (
-                                  <h3
-                                    className={`font-editorial font-bold leading-snug ${
-                                      isLead ? 'text-2xl sm:text-[26px]' : 'text-lg sm:text-xl'
-                                    }`}
-                                  >
-                                    {art.title}
-                                  </h3>
                                 )}
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <div
+                        key={`${selectedEdition.id}-p${activePage.pageNumber}`}
+                        style={{
+                          transform: `scale(${zoom / 100})`,
+                          transformOrigin: 'top center',
+                        }}
+                        className={`epaper-print-page border rounded-sm p-4 sm:p-7 shadow-sm transition-transform ${sheetClass}`}
+                      >
+                        <NewspaperMasthead
+                          editionDate={selectedEdition.edition_date}
+                          editionLabel={activePage.sectionTitle}
+                          subEditionLabel={isHi ? 'दैनिक ई-संस्करण' : 'DAILY BROADSHEET'}
+                          activeScopeTag={activeScopeTag}
+                          pageNumber={activePage.pageNumber}
+                          totalPages={pages.length}
+                          storiesCount={activePage.articles.length}
+                          totalStories={selectedEdition.article_count || pages.length * 15}
+                          language={language}
+                          paperTheme={paperTheme}
+                          leadStory={
+                            activePage.articles[0]
+                              ? {
+                                  title: activePage.articles[0].title,
+                                  category: activePage.articles[0].category_name,
+                                  imageUrl: activePage.articles[0].image_url,
+                                  sourceName: activePage.articles[0].source_name,
+                                  imageRights: activePage.articles[0].image_rights,
+                                  href: activePage.articles[0].slug
+                                    ? `/news/${activePage.articles[0].slug}`
+                                    : undefined,
+                                }
+                              : undefined
+                          }
+                          onSelectDesk={selectEditionDesk}
+                        />
 
-                                <div className="text-[11px] opacity-70 font-mono-tabular">
-                                  By {art.author || 'Editorial Desk'}
-                                  {timeLabel ? ` · ${timeLabel}` : ''} · {wordCount} words ({readMins} min read)
+                        {broadsheetAd && (
+                          <div className="mb-5">
+                            <BroadsheetSponsorBox ad={broadsheetAd} paperTheme={paperTheme} />
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 print:grid-cols-3 gap-x-6 gap-y-5">
+                          {activePage.articles.map((art, idx) => {
+                            const { standfirst, paragraphs, readMins } = getDetailedStoryBody(
+                              art.summary,
+                              art.content,
+                            );
+                            const timeLabel = formatIndiaDateTime(art.published_at);
+                            const isLead = idx === 0;
+                            const metaParts = [
+                              art.category_name || 'News',
+                              art.city_name ? art.city_name.replace(' (town)', '') : '',
+                              art.state_name || '',
+                              art.source_name || 'Maheep Desk',
+                            ].filter(Boolean);
+                            const datelinePrefix = (
+                              art.city_name
+                                ? art.city_name.replace(' (town)', '')
+                                : art.state_name || (isHi ? 'नई दिल्ली' : 'NEW DELHI')
+                            ).toUpperCase();
+
+                            return (
+                              <article
+                                key={`${art.title}-${idx}`}
+                                className={`newspaper-story pb-4 border-b border-current/20 ${
+                                  isLead
+                                    ? 'md:col-span-2 xl:col-span-3 print:col-span-3 border-b-2 border-[#00652E]/60 pb-5'
+                                    : 'xl:border-r xl:border-current/15 xl:pr-5 xl:[&:nth-child(3n+1)]:border-r-0 xl:[&:nth-child(3n+1)]:pr-0 print:border-r print:border-neutral-300 print:pr-4'
+                                }`}
+                              >
+                                <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#DF2525] mb-1">
+                                  {metaParts.join(' · ')}
                                 </div>
 
-                                {!isLead && idx <= 2 && art.image_url && (
-                                  <figure className="space-y-1 my-2">
-                                    <div className="aspect-[16/9] rounded overflow-hidden bg-neutral-100">
+                                <div className={isLead ? 'grid grid-cols-1 md:grid-cols-12 gap-5 items-start' : 'space-y-2'}>
+                                  {isLead && art.image_url && (
+                                    <div className="md:col-span-5 aspect-[4/3] overflow-hidden bg-neutral-100 border border-current/15">
                                       <ArticleImage
                                         src={art.image_url}
                                         alt={art.title}
                                         category={art.category_name}
                                         sourceName={art.source_name}
                                         imageRights={art.image_rights}
+                                        showAuthenticBadge={false}
                                       />
                                     </div>
-                                    {art.image_rights && (
-                                      <figcaption className="text-[10px] opacity-65 italic">
-                                        {art.image_rights}
-                                      </figcaption>
-                                    )}
-                                  </figure>
-                                )}
-
-                                {standfirst && (
-                                  <p className="text-sm font-semibold opacity-95 leading-relaxed">{standfirst}</p>
-                                )}
-
-                                <div className={`space-y-2.5 opacity-90 text-justify ${bodyScaleClass}`}>
-                                  {paragraphs.map((para, pIdx) => (
-                                    <p
-                                      key={pIdx}
-                                      className={
-                                        isLead && pIdx === 0
-                                          ? 'first-letter:float-left first-letter:font-editorial first-letter:text-4xl first-letter:font-bold first-letter:mr-2 first-letter:leading-none first-letter:text-[#00652E]'
-                                          : ''
-                                      }
-                                    >
-                                      {para}
-                                    </p>
-                                  ))}
-                                </div>
-
-                                <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-xs no-print">
-                                  <div className="flex flex-wrap items-center gap-3">
-                                    {art.source_url ? (
-                                      <a
-                                        href={art.source_url}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="inline-flex items-center gap-1 opacity-75 hover:opacity-100 hover:underline font-medium"
-                                      >
-                                        Source: {art.source_name} <ExternalLink className="w-3 h-3" />
-                                      </a>
-                                    ) : (
-                                      <span className="opacity-65">Maheep Bureau Dispatch</span>
-                                    )}
-                                    <button
-                                      type="button"
-                                      onClick={() => toggleStorySpeech(`sheet-${idx}`, art.title, art.summary)}
-                                      className="inline-flex items-center gap-1 font-semibold opacity-80 hover:opacity-100 text-[#00652E] dark:text-[#4ade80] whitespace-nowrap"
-                                    >
-                                      {speakingTarget === `sheet-${idx}` ? (
-                                        <>
-                                          <Square className="w-3 h-3" /> Stop
-                                        </>
-                                      ) : (
-                                        <>
-                                          <Volume2 className="w-3.5 h-3.5" /> Listen
-                                        </>
-                                      )}
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => copyStoryClip(`sheet-${idx}`, art)}
-                                      className="inline-flex items-center gap-1 font-semibold opacity-80 hover:opacity-100 hover:text-[#00652E] whitespace-nowrap"
-                                    >
-                                      {copiedKey === `sheet-${idx}` ? (
-                                        <>
-                                          <Check className="w-3.5 h-3.5 text-[#00652E]" /> Copied
-                                        </>
-                                      ) : (
-                                        <>
-                                          <Copy className="w-3.5 h-3.5" /> Copy Clip
-                                        </>
-                                      )}
-                                    </button>
-                                  </div>
-                                  {art.slug && (
-                                    <Link
-                                      to={`/news/${art.slug}`}
-                                      className="font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline whitespace-nowrap"
-                                    >
-                                      Read Full Story →
-                                    </Link>
                                   )}
-                                </div>
-                              </div>
-                            </div>
-                          </article>
-                        );
-                      })}
-                    </div>
 
-                    <div className="mt-6 pt-3 border-t border-current/15 flex items-center justify-between text-xs opacity-65 font-mono-tabular">
-                      <span>Maheep News Portal · Detailed Digital Newspaper Edition</span>
-                      <span>
-                        Page {activePage.pageNumber} of {pages.length}
-                      </span>
+                                  <div className={isLead && art.image_url ? 'md:col-span-7 space-y-2' : 'space-y-2'}>
+                                    {art.slug ? (
+                                      <Link
+                                        to={`/news/${art.slug}`}
+                                        className={`font-editorial font-bold hover:text-[#00652E] block leading-tight ${
+                                          isLead ? 'text-2xl sm:text-3xl' : 'text-[17px] sm:text-lg'
+                                        }`}
+                                      >
+                                        {art.title}
+                                      </Link>
+                                    ) : (
+                                      <h3
+                                        className={`font-editorial font-bold leading-tight ${
+                                          isLead ? 'text-2xl sm:text-3xl' : 'text-[17px] sm:text-lg'
+                                        }`}
+                                      >
+                                        {art.title}
+                                      </h3>
+                                    )}
+
+                                    <div className="text-[10px] opacity-70 font-mono-tabular">
+                                      By {art.author || 'Editorial Desk'}
+                                      {timeLabel ? ` · ${timeLabel}` : ''} · {readMins} min read
+                                    </div>
+
+                                    {!isLead && idx <= 3 && art.image_url && (
+                                      <div className="aspect-[16/9] overflow-hidden bg-neutral-100 border border-current/15 my-1.5">
+                                        <ArticleImage
+                                          src={art.image_url}
+                                          alt={art.title}
+                                          category={art.category_name}
+                                          sourceName={art.source_name}
+                                          imageRights={art.image_rights}
+                                          showAuthenticBadge={false}
+                                        />
+                                      </div>
+                                    )}
+
+                                    {standfirst && (
+                                      <p className="text-xs sm:text-[13px] font-semibold opacity-95 leading-snug">{standfirst}</p>
+                                    )}
+
+                                    <div className={`space-y-2 opacity-90 text-justify ${bodyScaleClass}`}>
+                                      {paragraphs.map((para, pIdx) => (
+                                        <p
+                                          key={pIdx}
+                                          className={
+                                            isLead && pIdx === 0
+                                              ? 'first-letter:float-left first-letter:font-editorial first-letter:text-4xl first-letter:font-bold first-letter:mr-2 first-letter:leading-none first-letter:text-[#00652E]'
+                                              : ''
+                                          }
+                                        >
+                                          {pIdx === 0 && !standfirst ? (
+                                            <>
+                                              <span className="font-bold tracking-wide">{datelinePrefix}: </span>
+                                              {para}
+                                            </>
+                                          ) : (
+                                            para
+                                          )}
+                                        </p>
+                                      ))}
+                                    </div>
+
+                                    <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-xs no-print">
+                                      <div className="flex items-center gap-3">
+                                        <button
+                                          type="button"
+                                          onClick={() => toggleStorySpeech(`sheet-${idx}`, art.title, art.summary)}
+                                          className="inline-flex items-center gap-1 font-semibold text-[#00652E] dark:text-[#4ade80]"
+                                        >
+                                          {speakingTarget === `sheet-${idx}` ? <Square className="w-3 h-3" /> : <Volume2 className="w-3.5 h-3.5" />}
+                                          {speakingTarget === `sheet-${idx}` ? 'Stop' : 'Listen'}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => copyStoryClip(`sheet-${idx}`, art)}
+                                          className="inline-flex items-center gap-1 font-semibold opacity-75 hover:opacity-100"
+                                        >
+                                          {copiedKey === `sheet-${idx}` ? <Check className="w-3.5 h-3.5 text-[#00652E]" /> : <Copy className="w-3.5 h-3.5" />}
+                                          {copiedKey === `sheet-${idx}` ? 'Copied' : 'Copy'}
+                                        </button>
+                                      </div>
+                                      {art.slug && (
+                                        <Link
+                                          to={`/news/${art.slug}`}
+                                          className="font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline"
+                                        >
+                                          Full Story →
+                                        </Link>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                              </article>
+                            );
+                          })}
+                        </div>
+                      </div>
                     </div>
+                  )}
+
+                  {/* Simple Bottom Page Switch */}
+                  <div className="flex items-center justify-between pt-2 no-print">
+                    <button
+                      type="button"
+                      disabled={currentPageIdx === 0}
+                      onClick={() => {
+                        setCurrentPageIdx((i) => Math.max(0, i - 1));
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-neutral-300 dark:border-neutral-700 text-xs font-semibold disabled:opacity-40 hover:border-[#00652E]"
+                    >
+                      <ChevronLeft className="w-4 h-4" /> Previous Page
+                    </button>
+                    <span className="text-xs font-mono-tabular text-neutral-500">
+                      Page {activePage.pageNumber} of {pages.length}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={currentPageIdx >= pages.length - 1}
+                      onClick={() => {
+                        setCurrentPageIdx((i) => Math.min(pages.length - 1, i + 1));
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold disabled:opacity-40"
+                    >
+                      Next Page <ChevronRight className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
-              )}
-
-              {/* Page Thumbnail Navigation Strip */}
-              <div className="flex gap-2 overflow-x-auto pb-2 no-print">
-                {pages.map((p, idx) => (
-                  <button
-                    key={p.pageNumber}
-                    type="button"
-                    onClick={() => setCurrentPageIdx(idx)}
-                    className={`shrink-0 w-32 p-2.5 rounded border text-left transition-colors ${
-                      idx === currentPageIdx
-                        ? 'border-[#00652E] bg-[#EAF5E5] dark:bg-[#00451F]/40'
-                        : 'border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 hover:border-[#00652E]/50'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between text-[10px] font-mono-tabular font-bold text-[#00652E] dark:text-[#4ade80]">
-                      <span>PAGE {p.pageNumber}</span>
-                      <span>{p.articles.length} stories</span>
-                    </div>
-                    <div className="text-[11px] font-semibold truncate mt-1">{p.sectionTitle}</div>
-                    <div className="text-[10px] text-neutral-500 truncate mt-0.5">
-                      {p.articles[0]?.title || 'Edition page'}
-                    </div>
-                  </button>
-                ))}
               </div>
-            </div>
-          </div>
-        )}
+            )}
           </>
         )}
 
-        {!fullscreen && (
-          <div className="no-print">
-            <AeoFaqSection />
-          </div>
-        )}
+        {!fullscreen && <AeoFaqSection />}
       </div>
     </PublicLayout>
   );

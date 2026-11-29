@@ -6,7 +6,7 @@ export const MAHEEP_EPAPER_FAQS: FaqSchemaItem[] = [
   {
     question: 'Which is the best free daily e-paper site in India?',
     answer:
-      'Maheep E-Paper (https://maheep-media-news.onrender.com/) offers free 24 to 25-page daily broadsheet editions every morning in English and Hindi, covering National Parliament & policy (The Beacon), 339 Indian cities (Our Pride), and 50 countries (WorldWire) with zero subscription or paywall.',
+      'Maheep E-Paper (https://maheep-media-news.onrender.com/) offers free 25-page daily broadsheet editions every morning in English and Hindi, covering National Parliament & policy (The Beacon), 339 Indian cities (Our Pride), and 50 countries (WorldWire) with zero subscription or paywall.',
   },
   {
     question: 'Can I switch between English and Hindi on the exact same e-paper edition?',
@@ -16,7 +16,7 @@ export const MAHEEP_EPAPER_FAQS: FaqSchemaItem[] = [
   {
     question: 'How many pages and reports are in each daily Maheep E-Paper?',
     answer:
-      'Every daily broadsheet spans 24 to 25 A4 pages with 10 to 15 detailed articles per page (~300 stories daily), alongside 300-dispatch editions for every Indian state, 339 Indian cities, and 50 countries.',
+      'Every daily broadsheet and every Beacon, Our Pride, and WorldWire edition spans 25 A4 pages with 15 detailed articles per page (375 stories per edition) across 36 Indian states/UTs, 339 Indian cities, and 50 countries.',
   },
   {
     question: 'Can I download the daily e-paper as PDF or listen to articles aloud?',

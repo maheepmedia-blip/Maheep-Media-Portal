@@ -55,28 +55,45 @@
   }
 }
 
-/* Print stylesheet for A4 E-Paper printing */
+/* Print stylesheet for A4 broadsheet newspaper printing */
 @media print {
   @page {
     size: A4 portrait;
-    margin: 12mm;
+    margin: 8mm;
   }
+  html,
   body {
     background: #ffffff !important;
     color: #111827 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
   .no-print {
     display: none !important;
   }
+  .newspaper-print-exact {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
   .epaper-print-page {
+    width: 100% !important;
+    max-width: none !important;
+    transform: none !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
     break-after: page;
     page-break-after: always;
-    box-shadow: none !important;
-    border: 1px solid #d4d4d4 !important;
-    margin: 0 0 8mm 0 !important;
   }
   .epaper-print-page:last-child {
     break-after: auto;
     page-break-after: auto;
+  }
+  .newspaper-story {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

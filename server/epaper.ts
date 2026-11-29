@@ -46,7 +46,7 @@ function formatStoryIstTime(iso?: string): string {
   );
 }
 
-const TARGET_EDITION_STORIES = 300;
+const TARGET_EDITION_STORIES = 375;
 
 function mapWireBeatToCategory(
   scopeType: string,
@@ -77,7 +77,7 @@ export function generateEditionForDate(editionDate: string) {
       WHERE a.status = 'published'
         AND date(datetime(a.published_at, '+5 hours', '+30 minutes')) = date(?)
       ORDER BY CASE WHEN a.source_url != '' THEN 0 ELSE 1 END, a.published_at DESC, a.featured DESC, a.breaking DESC
-      LIMIT 300
+      LIMIT 375
     `)
     .all(editionDate) as Array<Record<string, unknown>>;
 
@@ -116,7 +116,7 @@ export function generateEditionForDate(editionDate: string) {
         ORDER BY CASE WHEN date(datetime(a.published_at, '+5 hours', '+30 minutes')) <= date(?) THEN 0 ELSE 1 END,
                  CASE WHEN a.source_url != '' THEN 0 ELSE 1 END,
                  a.published_at DESC
-        LIMIT 500
+        LIMIT 600
       `)
       .all(editionDate) as Array<Record<string, unknown>>;
 
@@ -202,9 +202,9 @@ export function generateEditionForDate(editionDate: string) {
 }
 
 export function ensureAllEditionsDetailed25Pages(): void {
-  const alreadyDone = getSetting('edition_25pages_v1', '') === 'done';
+  const alreadyDone = getSetting('edition_25pages_15perpage_v2', '') === 'done';
   const underSized = db
-    .prepare("SELECT COUNT(*) as c FROM editions WHERE status = 'published' AND page_count < 24")
+    .prepare("SELECT COUNT(*) as c FROM editions WHERE status = 'published' AND (page_count < 25 OR article_count < 375)")
     .get() as { c: number };
 
   if (alreadyDone && underSized.c === 0) return;
@@ -224,7 +224,7 @@ export function ensureAllEditionsDetailed25Pages(): void {
     }
   }
 
-  setSetting('edition_25pages_v1', 'done');
+  setSetting('edition_25pages_15perpage_v2', 'done');
 }
 
 export async function buildLocalizedEditionRow<
@@ -450,6 +450,22 @@ function renderAdBoxHtml(ad: ActiveAdRow): string {
   return `<a href="${escapeHtml(ad.target_url)}" ${isExternal ? 'target="_blank" rel="noopener noreferrer sponsored"' : ''} class="ad-link">${inner}</a>`;
 }
 
+function formatPrintMastheadDate(editionDate: string): { dayEn: string; dayHi: string; dotDate: string } {
+  const daysEn = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+  const daysHi = ['रविवार', 'सोमवार', 'मंगलवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार'];
+  let d = new Date();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(editionDate)) {
+    const [yy, mm, dd] = editionDate.split('-').map(Number);
+    d = new Date(Date.UTC(yy, mm - 1, dd, 6, 0, 0));
+  }
+  const idx = d.getUTCDay();
+  return {
+    dayEn: daysEn[idx] || 'TODAY',
+    dayHi: daysHi[idx] || 'आज',
+    dotDate: `${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}.${d.getUTCFullYear()}`,
+  };
+}
+
 export function renderEditionPrintableHtml(edition: {
   id: string;
   edition_date: string;
@@ -465,16 +481,30 @@ export function renderEditionPrintableHtml(edition: {
   }
 
   const activeAds = getEditionActiveAds();
+  const isHindiHtml = /[\u0900-\u097F]/.test(edition.title);
+  const { dayEn, dayHi, dotDate } = formatPrintMastheadDate(edition.edition_date);
+  const totalStories = pages.reduce((acc, p) => acc + (p.articles?.length || 0), 0);
 
   const pagesHtml = pages
     .map((page, pageIndex) => {
       const pageAd = activeAds.length > 0 ? activeAds[pageIndex % activeAds.length] : null;
+      const leadArt = page.articles[0];
+      const secLower = (page.sectionTitle || '').toLowerCase();
+      const scopeTag =
+        secLower.includes('world') || secLower.includes('international') || secLower.includes('global')
+          ? 'international'
+          : secLower.includes('city') || secLower.includes('local') || secLower.includes('pride')
+            ? 'local'
+            : secLower.includes('national') || secLower.includes('state') || secLower.includes('beacon')
+              ? 'national'
+              : 'all';
+
       const itemsHtml = page.articles
         .map((art, idx) => {
           const { standfirst, bodyParagraphs } = splitDetailedParagraphs(art.summary, art.content);
           const timeLabel = formatStoryIstTime(art.published_at);
-          const isLead = idx === 0 && page.pageNumber === 1;
-          const showImg = Boolean(art.image_url) && (idx === 0 || idx === 1);
+          const isLead = idx === 0;
+          const showImg = Boolean(art.image_url) && idx <= 2;
           const metaParts = [
             art.category_name || 'News',
             art.city_name || '',
@@ -482,6 +512,7 @@ export function renderEditionPrintableHtml(edition: {
             art.subtopic || '',
             art.source_name || 'Maheep Desk',
           ].filter(Boolean);
+          const dateline = (art.city_name || art.state_name || (isHindiHtml ? 'नई दिल्ली' : 'NEW DELHI')).toUpperCase();
 
           return `
           <article class="story ${isLead ? 'lead-story' : ''}">
@@ -497,7 +528,14 @@ export function renderEditionPrintableHtml(edition: {
                 : ''
             }
             ${standfirst ? `<p class="standfirst">${escapeHtml(standfirst)}</p>` : ''}
-            ${bodyParagraphs.map((para, pIdx) => `<p class="${isLead && pIdx === 0 ? 'lead-para' : ''}">${escapeHtml(para)}</p>`).join('')}
+            ${bodyParagraphs
+              .map(
+                (para, pIdx) =>
+                  `<p class="${isLead && pIdx === 0 ? 'lead-para' : ''}">${
+                    pIdx === 0 && !standfirst ? `<strong>${escapeHtml(dateline)}: </strong>` : ''
+                  }${escapeHtml(para)}</p>`,
+              )
+              .join('')}
             <div class="byline">
               <span>By ${escapeHtml(art.author || 'Editorial Desk')}</span>
               ${art.source_url ? ` · <a href="${escapeHtml(art.source_url)}" target="_blank" rel="noopener noreferrer">Source Dispatch</a>` : ''}
@@ -509,23 +547,65 @@ export function renderEditionPrintableHtml(edition: {
 
       return `
         <section class="a4-page">
-          <header class="page-header">
-            <div class="masthead-mini">
-              <span class="brand">MAHEEP NEWS PORTAL</span>
-              <span class="tagline">सच के साथ, जनता के विश्वास के साथ · Detailed Digital Broadsheet</span>
+          <header class="newspaper-masthead">
+            <div class="top-meta-strip">
+              <div>
+                <span class="day-red">${escapeHtml(isHindiHtml ? dayHi : dayEn)}</span>
+                <span class="sep">|</span>
+                <strong>${escapeHtml(dotDate)}</strong>
+                <span class="sep">|</span>
+                <span>${isHindiHtml ? 'माहीप दैनिक ई-संस्करण · IST' : 'Maheep Daily E-Edition · IST'}</span>
+              </div>
+              <div class="edition-center">${escapeHtml(page.sectionTitle)}</div>
+              <div class="domain-right"><span class="day-red">maheep-media-news</span>.onrender.com</div>
             </div>
-            <div class="page-meta">
-              <span>${escapeHtml(page.sectionTitle)} · ${page.articles.length} Detailed Reports</span>
-              <span>Edition Date: ${escapeHtml(edition.edition_date)} · Page ${page.pageNumber} of ${pages.length}</span>
+
+            <div class="masthead-banner">
+              <div class="banner-left">
+                <div class="nib-box">
+                  <svg viewBox="0 0 48 76" width="28" height="44" aria-hidden="true">
+                    <path d="M24 3 C18 14 12 22 14 33 C16 40 20 43 24 43 C28 43 32 39 33 32 C34 22 29 13 24 3 Z" fill="#E84E1B" />
+                    <path d="M24 12 C21 20 18 27 20 35 C21 39 23 41 24 41 C26 41 28 38 28 33 C29 26 26 19 24 12 Z" fill="#F6C815" />
+                    <path d="M15 45 L33 45 L36 60 L24 73 L12 60 Z" fill="#00451F" />
+                    <line x1="24" y1="45" x2="24" y2="62" stroke="#FFFFFF" stroke-width="1.5" />
+                    <circle cx="24" cy="59" r="2.2" fill="#FFFFFF" />
+                    <rect x="13" y="42" width="22" height="4" fill="#00652E" />
+                  </svg>
+                </div>
+                <div>
+                  <div class="brand">${isHindiHtml ? 'महीप समाचार' : 'MAHEEP NEWS'}</div>
+                  <div class="tagline">सच के साथ, जनता के विश्वास के साथ · Page ${page.pageNumber} of ${pages.length} (${page.articles.length} Reports)</div>
+                </div>
+              </div>
+
+              <div class="ear-panel">
+                ${leadArt?.image_url ? `<img src="${escapeHtml(leadArt.image_url)}" alt="${escapeHtml(leadArt.title)}" class="ear-img" />` : ''}
+                <div class="ear-copy">
+                  <div class="ear-headline">${escapeHtml(leadArt?.title || edition.title)}</div>
+                  <span class="ear-badge">${escapeHtml(leadArt?.category_name || 'NATIONAL')}</span>
+                </div>
+              </div>
             </div>
+
+            <div class="bottom-strip">
+              <span>Vol. 1 · ${pages.length} Pages (${totalStories} Stories) · Free Edition</span>
+              <span class="bottom-edition">${escapeHtml(page.sectionTitle)}</span>
+              <div class="scope-tags">
+                <span class="scope-tag ${scopeTag === 'all' || scopeTag === 'national' ? 'active' : ''}">${isHindiHtml ? 'राष्ट्रीय' : 'NATIONAL'}</span>
+                <span class="scope-tag ${scopeTag === 'all' || scopeTag === 'international' ? 'active' : ''}">${isHindiHtml ? 'अंतर्राष्ट्रीय' : 'INTERNATIONAL'}</span>
+                <span class="scope-tag ${scopeTag === 'all' || scopeTag === 'local' ? 'active' : ''}">${isHindiHtml ? 'स्थानीय' : 'LOCAL'}</span>
+              </div>
+            </div>
+            <div class="yellow-rule"></div>
           </header>
+
           ${pageAd && pageIndex === 0 ? `<div class="page-top-ad">${renderAdBoxHtml(pageAd)}</div>` : ''}
           <div class="columns">
             ${itemsHtml}
           </div>
           ${pageAd && pageIndex > 0 ? `<div class="page-bottom-ad">${renderAdBoxHtml(pageAd)}</div>` : ''}
           <footer class="page-footer">
-            <span>Maheep News Portal · Verified Journalism &amp; Digital Broadsheet Archive</span>
+            <span>Maheep News Portal · National · International · Local Broadsheet Archive</span>
             <span>Page ${page.pageNumber} of ${pages.length}</span>
           </footer>
         </section>
@@ -533,64 +613,79 @@ export function renderEditionPrintableHtml(edition: {
     })
     .join('');
 
-  const isHindiHtml = /[\u0900-\u097F]/.test(edition.title);
-
   return `<!doctype html>
 <html lang="${isHindiHtml ? 'hi' : 'en'}">
 <head>
   <meta charset="UTF-8" />
   <title>${escapeHtml(edition.title)}</title>
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700&family=Playfair+Display:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700;800&family=Playfair+Display:wght@600;700;800;900&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet" />
   <style>
-    @page { size: A4 portrait; margin: 10mm; }
-    * { box-sizing: border-box; }
-    body { margin: 0; padding: 20px; background: #f3f4f6; color: #111827; font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', sans-serif; }
-    .toolbar { max-width: 210mm; margin: 0 auto 16px; display: flex; justify-content: space-between; align-items: center; background: #00451F; color: #fff; padding: 12px 16px; border-radius: 6px; }
-    .toolbar button { background: #159B42; color: #fff; border: none; padding: 8px 16px; border-radius: 4px; font-weight: 600; cursor: pointer; }
-    .a4-page { width: 210mm; min-height: 297mm; margin: 0 auto 20px; background: #fff; padding: 12mm; border: 1px solid #d1d5db; display: flex; flex-direction: column; justify-content: space-between; page-break-after: always; }
+    @page { size: A4 portrait; margin: 8mm; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+    body { margin: 0; padding: 16px; background: #f3f4f6; color: #111827; font-family: 'Plus Jakarta Sans', 'Noto Sans Devanagari', sans-serif; }
+    .toolbar { max-width: 210mm; margin: 0 auto 14px; display: flex; justify-content: space-between; align-items: center; background: #00451F; color: #fff; padding: 10px 16px; border-radius: 6px; font-size: 13px; }
+    .toolbar button { background: #159B42; color: #fff; border: none; padding: 7px 16px; border-radius: 4px; font-weight: 700; cursor: pointer; }
+    .a4-page { width: 210mm; min-height: 297mm; margin: 0 auto 18px; background: #fff; padding: 10mm; border: 1px solid #d1d5db; display: flex; flex-direction: column; justify-content: space-between; page-break-after: always; }
     .a4-page:last-child { page-break-after: auto; }
-    .page-header { border-bottom: 2px solid #00652E; padding-bottom: 8px; margin-bottom: 12px; }
-    .masthead-mini { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
-    .brand { font-family: 'Playfair Display', serif; font-size: 23px; font-weight: 800; color: #00652E; letter-spacing: 0.02em; }
-    .tagline { font-size: 11px; color: #4b5563; }
-    .page-meta { display: flex; justify-content: space-between; font-size: 11px; color: #374151; margin-top: 6px; padding-top: 6px; border-top: 1px solid #e5e7eb; font-weight: 600; }
-    .columns { column-count: 2; column-gap: 18px; column-rule: 1px solid #e5e7eb; flex: 1; }
-    .story { break-inside: avoid; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid #e5e7eb; }
-    .lead-story { column-span: all; border-bottom: 2px solid #00652E; padding-bottom: 14px; margin-bottom: 14px; }
-    .lead-story h3 { font-size: 22px; }
-    .meta { font-size: 10px; color: #00652E; font-weight: 700; margin-bottom: 3px; text-transform: uppercase; letter-spacing: 0.03em; }
-    .dateline { font-size: 10px; color: #6b7280; margin-bottom: 6px; }
-    h3 { font-family: 'Playfair Display', 'Noto Sans Devanagari', serif; font-size: 15px; line-height: 1.28; margin: 0 0 4px; color: #111827; }
-    .standfirst { font-size: 12px; font-weight: 600; color: #1f2937; margin: 0 0 6px; line-height: 1.48; }
-    p { font-size: 11.5px; line-height: 1.56; margin: 0 0 6px; color: #374151; text-align: justify; }
-    .lead-para::first-letter { float: left; font-family: 'Playfair Display', serif; font-size: 32px; line-height: 0.9; font-weight: 700; color: #00652E; padding-right: 6px; }
-    .byline { font-size: 10px; color: #6b7280; margin-top: 4px; }
+    .newspaper-masthead { margin-bottom: 10px; }
+    .top-meta-strip { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 9.5px; padding-bottom: 4px; color: #1f2937; }
+    .day-red { color: #DF2525; font-weight: 800; }
+    .sep { opacity: 0.4; margin: 0 4px; }
+    .edition-center { font-family: 'Playfair Display', 'Noto Sans Devanagari', serif; font-weight: 700; font-size: 10.5px; }
+    .domain-right { font-weight: 700; }
+    .masthead-banner { display: flex; align-items: stretch; border: 1px solid #00451F; }
+    .banner-left { flex: 1; background: #008A50; color: #fff; padding: 8px 12px; display: flex; align-items: center; gap: 10px; }
+    .nib-box { background: #fff; padding: 3px 5px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+    .brand { font-family: 'Playfair Display', 'Noto Sans Devanagari', serif; font-size: 27px; font-weight: 900; color: #fff; letter-spacing: 0.01em; line-height: 1; }
+    .tagline { font-size: 9.5px; color: #fefefe; margin-top: 3px; }
+    .ear-panel { width: 62mm; display: flex; align-items: stretch; background: #F6C815; border-left: 3px solid #fff; flex-shrink: 0; }
+    .ear-img { width: 21mm; object-fit: cover; border-right: 2px solid #fff; background: #fff; }
+    .ear-copy { flex: 1; padding: 5px 7px; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+    .ear-headline { font-family: 'Playfair Display', 'Noto Sans Devanagari', serif; font-size: 9.5px; font-weight: 800; line-height: 1.2; color: #111827; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .ear-badge { display: inline-block; align-self: flex-start; background: #DF2525; color: #fff; font-size: 7.5px; font-weight: 800; padding: 1.5px 5px; text-transform: uppercase; letter-spacing: 0.05em; }
+    .bottom-strip { display: flex; justify-content: space-between; align-items: center; gap: 6px; border: 1px solid #d1d5db; border-top: none; padding: 4px 8px; font-size: 8.5px; color: #374151; background: #fff; }
+    .bottom-edition { font-weight: 800; color: #DF2525; text-transform: uppercase; }
+    .scope-tags { display: flex; gap: 4px; }
+    .scope-tag { padding: 1px 5px; border: 1px solid #9ca3af; font-weight: 800; font-size: 8px; letter-spacing: 0.04em; color: #374151; }
+    .scope-tag.active { background: #00652E; border-color: #00652E; color: #fff; }
+    .yellow-rule { height: 2.5px; background: #F6C815; border-bottom: 1px solid #9ca3af; }
+    .columns { column-count: 3; column-gap: 14px; column-rule: 1px solid #d1d5db; flex: 1; }
+    .story { break-inside: avoid; margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid #e5e7eb; }
+    .lead-story { column-span: all; border-bottom: 2px solid #00652E; padding-bottom: 10px; margin-bottom: 10px; }
+    .lead-story h3 { font-size: 19px; }
+    .meta { font-size: 8.5px; color: #DF2525; font-weight: 800; margin-bottom: 2px; text-transform: uppercase; letter-spacing: 0.03em; }
+    .dateline { font-size: 8.5px; color: #6b7280; margin-bottom: 4px; }
+    h3 { font-family: 'Playfair Display', 'Noto Sans Devanagari', serif; font-size: 13px; line-height: 1.22; margin: 0 0 3px; color: #111827; }
+    .standfirst { font-size: 10px; font-weight: 600; color: #1f2937; margin: 0 0 4px; line-height: 1.38; }
+    p { font-size: 9.5px; line-height: 1.44; margin: 0 0 4px; color: #374151; text-align: justify; }
+    .lead-para::first-letter { float: left; font-family: 'Playfair Display', serif; font-size: 28px; line-height: 0.9; font-weight: 700; color: #00652E; padding-right: 5px; }
+    .byline { font-size: 8.5px; color: #6b7280; margin-top: 3px; }
     .byline a { color: #00652E; font-weight: 600; text-decoration: none; }
-    .story-figure { margin: 6px 0 8px; }
-    .story-img { width: 100%; max-height: 175px; object-fit: cover; border-radius: 2px; display: block; }
-    .story-figure figcaption { font-size: 9px; color: #6b7280; margin-top: 3px; font-style: italic; }
-    .page-top-ad { margin-bottom: 12px; }
-    .page-bottom-ad { margin-top: 12px; }
+    .story-figure { margin: 4px 0 6px; }
+    .story-img { width: 100%; max-height: 130px; object-fit: cover; border: 1px solid #e5e7eb; display: block; }
+    .story-figure figcaption { font-size: 8px; color: #6b7280; margin-top: 2px; font-style: italic; }
+    .page-top-ad { margin-bottom: 10px; }
+    .page-bottom-ad { margin-top: 10px; }
     .ad-link { text-decoration: none; color: inherit; display: block; }
-    .epaper-ad-box { border: 1.5px solid #00652E; background: #EAF5E5; padding: 8px 12px; border-radius: 4px; }
-    .ad-kicker { display: flex; justify-content: space-between; font-size: 9px; font-weight: 700; color: #00451F; letter-spacing: 0.04em; margin-bottom: 5px; border-bottom: 1px solid rgba(0,101,46,0.2); padding-bottom: 3px; }
-    .ad-body { display: flex; gap: 10px; align-items: center; }
-    .ad-img { width: 92px; height: 56px; object-fit: cover; border-radius: 2px; border: 1px solid rgba(0,0,0,0.12); flex-shrink: 0; }
-    .ad-copy h4 { margin: 0 0 3px; font-family: 'Playfair Display', 'Noto Sans Devanagari', serif; font-size: 13.5px; color: #111827; }
-    .ad-copy p { margin: 0 0 3px; font-size: 10.5px; line-height: 1.35; color: #374151; text-align: left; }
-    .ad-cta { font-size: 10px; font-weight: 700; color: #00652E; }
-    .page-footer { border-top: 1px solid #d1d5db; padding-top: 8px; margin-top: 12px; display: flex; justify-content: space-between; font-size: 10px; color: #6b7280; }
+    .epaper-ad-box { border: 1.5px solid #00652E; background: #EAF5E5; padding: 7px 10px; }
+    .ad-kicker { display: flex; justify-content: space-between; font-size: 8px; font-weight: 700; color: #00451F; letter-spacing: 0.04em; margin-bottom: 4px; border-bottom: 1px solid rgba(0,101,46,0.2); padding-bottom: 2px; }
+    .ad-body { display: flex; gap: 8px; align-items: center; }
+    .ad-img { width: 76px; height: 48px; object-fit: cover; border: 1px solid rgba(0,0,0,0.12); flex-shrink: 0; }
+    .ad-copy h4 { margin: 0 0 2px; font-family: 'Playfair Display', 'Noto Sans Devanagari', serif; font-size: 12px; color: #111827; }
+    .ad-copy p { margin: 0 0 2px; font-size: 9.5px; line-height: 1.3; color: #374151; text-align: left; }
+    .ad-cta { font-size: 9px; font-weight: 700; color: #00652E; }
+    .page-footer { border-top: 1px solid #d1d5db; padding-top: 6px; margin-top: 8px; display: flex; justify-content: space-between; font-size: 8.5px; color: #6b7280; }
     @media print {
       body { background: #fff; padding: 0; }
       .toolbar { display: none; }
-      .a4-page { border: none; margin: 0; width: auto; min-height: auto; page-break-after: always; }
+      .a4-page { border: none; margin: 0; width: auto; min-height: auto; padding: 0; page-break-after: always; }
     }
   </style>
 </head>
 <body>
   <div class="toolbar">
-    <span><strong>${escapeHtml(edition.title)}</strong> — A4 Detailed Printable Broadsheet</span>
-    <button onclick="window.print()">Print / Save as PDF</button>
+    <span><strong>${escapeHtml(edition.title)}</strong> — A4 3-Column Printable Newspaper</span>
+    <button onclick="window.print()">Print Newspaper / Save as PDF</button>
   </div>
   ${pagesHtml}
 </body>

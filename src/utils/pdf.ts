@@ -95,32 +95,65 @@ export function downloadEditionPdf(edition: Edition, ads: Advertisement[] = []):
     if (pdfPageCounter > 0) doc.addPage();
     pdfPageCounter += 1;
 
-    doc.setFillColor(0, 101, 46);
-    doc.rect(margin, 12, contentWidth, 14, 'F');
-    doc.setTextColor(255, 255, 255);
+    // Top meta strip: Date | Section | Domain
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(14.5);
-    doc.text('MAHEEP NEWS PORTAL', margin + 4, 20.5);
+    doc.setFontSize(7.5);
+    doc.setTextColor(223, 37, 37);
+    doc.text('MAHEEP E-PAPER', margin, 10.5);
+    doc.setTextColor(55, 65, 81);
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.5);
-    doc.text(`Detailed Digital Broadsheet  |  ${edition.edition_date}`, pageWidth - margin - 4, 20.5, { align: 'right' });
+    doc.text(`|  ${edition.edition_date}  |  IST FREE EDITION`, margin + 26, 10.5);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(223, 37, 37);
+    doc.text('maheep-media-news.onrender.com', pageWidth - margin, 10.5, { align: 'right' });
+
+    // Main emerald green nameplate + right golden ear panel
+    const earWidth = 48;
+    const greenWidth = contentWidth - earWidth;
+    doc.setFillColor(0, 138, 80);
+    doc.rect(margin, 12.5, greenWidth, 14.5, 'F');
+    doc.setFillColor(246, 200, 21);
+    doc.rect(margin + greenWidth, 12.5, earWidth, 14.5, 'F');
+
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('times', 'bold');
+    doc.setFontSize(17);
+    doc.text('MAHEEP NEWS', margin + 4, 21);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.2);
+    doc.text('Sach Ke Saath, Janata Ke Vishwas Ke Saath · 25 Pages · 375 Stories', margin + 4, 25);
+
+    doc.setTextColor(17, 24, 39);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.5);
+    doc.text('DAILY BROADSHEET', margin + greenWidth + 3, 17.5);
+    doc.setFillColor(223, 37, 37);
+    doc.rect(margin + greenWidth + 3, 19.2, 22, 4.5, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(6.5);
+    doc.text('FREE E-PAPER', margin + greenWidth + 5, 22.3);
 
     let y = 32;
     const label = isContinuation ? `${sectionTitle} (Continued)` : sectionTitle;
-    doc.setTextColor(0, 69, 31);
+    doc.setTextColor(223, 37, 37);
     if (hasNonLatin(label)) {
-      const img = renderUnicodeTextToImage(label, contentWidth, 12.5, '700', '#00451F');
-      doc.addImage(img.dataUrl, 'PNG', margin, y - 3, contentWidth, img.heightMm);
-      y += img.heightMm + 1;
+      const img = renderUnicodeTextToImage(label, contentWidth - 60, 11.5, '700', '#DF2525');
+      doc.addImage(img.dataUrl, 'PNG', margin, y - 3, contentWidth - 60, img.heightMm);
+      y += Math.max(5, img.heightMm + 1);
     } else {
       doc.setFont('helvetica', 'bold');
-      doc.setFontSize(11);
-      doc.text(label, margin, y);
-      y += 5;
+      doc.setFontSize(9.5);
+      doc.text(label.toUpperCase(), margin, y);
+      y += 4.5;
     }
 
-    doc.setDrawColor(0, 101, 46);
-    doc.setLineWidth(0.5);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7);
+    doc.setTextColor(0, 101, 46);
+    doc.text('NATIONAL  |  INTERNATIONAL  |  LOCAL', pageWidth - margin, 31.5, { align: 'right' });
+
+    doc.setDrawColor(246, 200, 21);
+    doc.setLineWidth(0.9);
     doc.line(margin, y, pageWidth - margin, y);
 
     // Footer
@@ -130,10 +163,10 @@ export function downloadEditionPdf(edition: Edition, ads: Advertisement[] = []):
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(107, 114, 128);
-    doc.text('Maheep News Portal · Sach Ke Saath, Janata Ke Vishwas Ke Saath', margin, 287);
+    doc.text('Maheep News Portal · National · International · Local Broadsheet', margin, 287);
     doc.text(`Sheet ${pdfPageCounter}`, pageWidth - margin, 287, { align: 'right' });
 
-    return y + 6;
+    return y + 5.5;
   };
 
   const drawAdBox = (ad: Advertisement, startY: number): number => {

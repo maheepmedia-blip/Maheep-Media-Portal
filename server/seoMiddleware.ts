@@ -95,7 +95,7 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
 
     let title = 'Best E-Paper Site — Maheep E-Paper | 25-Page Free Digital Broadsheet';
     let description =
-      'Read today’s 25-page Maheep E-Paper free online in English & Hindi at https://maheep-media-news.onrender.com/epaper — full A4 PDF export, 300 daily reports, audio narration, and instant archive search.';
+      'Read today’s 25-page Maheep E-Paper (15 stories/page, 375 reports) free online in English & Hindi at https://maheep-media-news.onrender.com/epaper — full A4 PDF export, audio narration, and archive search.';
     let canonicalPath = '/epaper';
 
     if (sec === 'our-pride') {
@@ -106,19 +106,19 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
         : undefined;
       const cityName = cityRow ? cityRow.name.replace(' (town)', '') : 'Every Indian City';
       title = `${cityName} E-Paper — Our Pride | Best E-Paper Site · Maheep E-Paper`;
-      description = `Read 300 verified local dispatches for ${cityName}${cityRow?.state_name ? `, ${cityRow.state_name}` : ''} free on Maheep E-Paper (Our Pride Edition).`;
+      description = `Read 25 pages × 15 verified local dispatches (375 stories) for ${cityName}${cityRow?.state_name ? `, ${cityRow.state_name}` : ''} free on Maheep E-Paper (Our Pride Edition).`;
       canonicalPath = citySlug ? `/epaper?section=our-pride&city=${encodeURIComponent(citySlug)}` : '/epaper?section=our-pride';
     } else if (sec === 'beacon') {
       title = 'The Beacon E-Paper — India National & 36 States | Best E-Paper Site';
       description =
-        'Read The Beacon by Maheep E-Paper: 300 verified national & state reports covering India and all 36 States & Union Territories in Hindi and English.';
+        'Read The Beacon by Maheep E-Paper: 25 pages × 15 verified national & state reports (375 stories) covering India and all 36 States & Union Territories in Hindi and English.';
       canonicalPath = slug
         ? `/epaper?section=beacon&scopeType=state&slug=${encodeURIComponent(slug)}`
         : '/epaper?section=beacon';
     } else if (sec === 'worldwire') {
       const country = slug ? findCountryBySlug(slug) : undefined;
       title = `${country ? `${country.name} ` : ''}WorldWire E-Paper — Global News | Best E-Paper Site`;
-      description = `Read WorldWire by Maheep E-Paper covering 50 nations${country ? ` including ${country.name}` : ''} with 300 bilingual global dispatches.`;
+      description = `Read WorldWire by Maheep E-Paper covering 50 nations${country ? ` including ${country.name}` : ''} with 25 pages × 15 bilingual global dispatches (375 stories).`;
       canonicalPath = slug
         ? `/epaper?section=worldwire&scopeType=country&slug=${encodeURIComponent(slug)}`
         : '/epaper?section=worldwire';

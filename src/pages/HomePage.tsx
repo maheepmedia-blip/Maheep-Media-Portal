@@ -1,15 +1,25 @@
-import { ArrowRight, BookOpen, Compass, Download, Headphones, History, MapPin, TrendingUp } from 'lucide-react';
+import {
+  ArrowRight,
+  BookOpen,
+  Clock,
+  Download,
+  Headphones,
+  Mail,
+  MapPin,
+  TrendingUp,
+} from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AdSlot } from '../components/AdSlot.tsx';
 import { AeoFaqSection, MAHEEP_EPAPER_FAQS } from '../components/AeoFaqSection.tsx';
+import { ArticleImage } from '../components/ArticleImage.tsx';
 import { EditionDateSelector } from '../components/EditionDateSelector.tsx';
 import { NewsCard } from '../components/NewsCard.tsx';
 import { PollWidget } from '../components/PollWidget.tsx';
 import { PublicLayout } from '../components/PublicLayout.tsx';
 import { SeoHead } from '../components/SeoHead.tsx';
 import { getEditionMeta, usePortal } from '../context/PortalContext.tsx';
-import type { Article, CityItem, ContentGuide, Edition, GrowthConfig, StateItem } from '../types/news.ts';
+import type { Article, CityItem, ContentGuide, Edition, StateItem } from '../types/news.ts';
 import { formatIndiaDate } from '../utils/date.ts';
 import { trackGrowthEvent } from '../utils/utm.ts';
 
@@ -23,8 +33,8 @@ interface HomePayload {
     state: Article[];
     business: Article[];
     sports: Article[];
-    technology: Article[];
-    education: Article[];
+    technology?: Article[];
+    education?: Article[];
   };
   states: StateItem[];
   latestEdition: Edition | null;
@@ -45,19 +55,17 @@ export function HomePage() {
     selectedDate,
     selectedLocalState,
     selectedLocalCity,
-    editionSetupDone,
     setEditionAndDate,
     setSelectedDate,
-    reopenEditionPicker,
   } = usePortal();
   const [data, setData] = useState<HomePayload | null>(null);
   const [cityPride, setCityPride] = useState<CityPridePayload | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [newsletterEmail, setNewsletterEmail] = useState('');
-  const [newsletterFeedback, setNewsletterFeedback] = useState('');
-  const [newsletterConfirmUrl, setNewsletterConfirmUrl] = useState('');
   const [guides, setGuides] = useState<ContentGuide[]>([]);
-  const [growthConfig, setGrowthConfig] = useState<GrowthConfig | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const [dispatchEmail, setDispatchEmail] = useState('');
+  const [dispatchMsg, setDispatchMsg] = useState('');
+  const [dispatchErr, setDispatchErr] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -83,18 +91,20 @@ export function HomePage() {
           })()
         : Promise.resolve(null);
 
+    const guidesQs = language !== 'all' ? `?language=${encodeURIComponent(language)}` : '';
+
     Promise.all([
       fetch(`/api/home${qs}`).then((r) => r.json()),
-      fetch('/api/guides').then((r) => (r.ok ? r.json() : { guides: [] })),
-      fetch('/api/growth/config').then((r) => (r.ok ? r.json() : null)),
       cityPridePromise,
+      fetch(`/api/guides${guidesQs}`)
+        .then((r) => (r.ok ? r.json() : { guides: [] }))
+        .catch(() => ({ guides: [] })),
     ])
-      .then(([homeJson, guidesJson, cfgJson, prideJson]) => {
+      .then(([homeJson, prideJson, guidesJson]) => {
         if (!active) return;
         setData(homeJson);
-        setGuides(guidesJson.guides || []);
-        if (cfgJson) setGrowthConfig(cfgJson);
         setCityPride(prideJson);
+        setGuides(Array.isArray(guidesJson?.guides) ? guidesJson.guides.slice(0, 3) : []);
       })
       .catch(() => {})
       .finally(() => {
@@ -105,21 +115,26 @@ export function HomePage() {
     };
   }, [language, selectedEdition, selectedDate, selectedLocalState, selectedLocalCity]);
 
-  const handleSubscribe = async (e: React.FormEvent) => {
+  const handleDispatchSignup = async (e: React.FormEvent) => {
     e.preventDefault();
-    setNewsletterFeedback('');
-    setNewsletterConfirmUrl('');
-    const res = await fetch('/api/newsletter', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: newsletterEmail, language_pref: language }),
-    });
-    const json = await res.json();
-    setNewsletterFeedback(json.message || json.error || '');
-    if (json.confirmUrl) setNewsletterConfirmUrl(json.confirmUrl);
-    if (res.ok) {
-      setNewsletterEmail('');
-      trackGrowthEvent('newsletter_signup', { cta_variant: 'homepage_banner', language });
+    setDispatchMsg('');
+    setDispatchErr('');
+    try {
+      const res = await fetch('/api/newsletter', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: dispatchEmail, language_pref: language }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setDispatchErr(json.error || 'Could not sign up.');
+        return;
+      }
+      setDispatchMsg(json.message || 'Morning dispatch email alert enabled.');
+      setDispatchEmail('');
+      trackGrowthEvent('newsletter_signup', { cta_variant: 'home_dispatch_bar', language });
+    } catch {
+      setDispatchErr('Network error. Please try again.');
     }
   };
 
@@ -180,226 +195,122 @@ export function HomePage() {
   const sportsList = (data?.sections?.sports || fallbackByCat(['sports'])).slice(0, 3);
   const techList = (data?.sections?.technology || fallbackByCat(['technology', 'science'])).slice(0, 3);
   const educationList = (data?.sections?.education || fallbackByCat(['education', 'entertainment'])).slice(0, 3);
-
-  const topStates = (data?.states || []).slice(0, 12);
+  const topStates = (data?.states || []).slice(0, 10);
 
   return (
     <PublicLayout breakingNews={data?.breaking || []}>
       <SeoHead
         title="Best E-Paper Site — Maheep E-Paper | Maheep News Portal"
-        description="Maheep E-Paper (https://maheep-media-news.onrender.com/) — Best free daily digital e-paper site in India. Read 25-page English & Hindi editions across The Beacon (National & 36 States), Our Pride (339 Cities), and WorldWire (50 Countries) with zero paywall."
+        description="Maheep E-Paper (https://maheep-media-news.onrender.com/) — Best free daily digital e-paper site in India. Read 25-page (15 stories/page) English & Hindi editions across The Beacon (National & 36 States), Our Pride (339 Cities), and WorldWire (50 Countries) with zero paywall."
         canonicalPath="/"
         keywords="best epaper site, maheep epaper, maheep news portal, free hindi epaper, free english epaper, india digital newspaper, our pride local news, the beacon national news, worldwire international news"
         breadcrumbs={[{ name: 'Home', path: '/' }]}
         faqItems={MAHEEP_EPAPER_FAQS}
-        speakableSelectors={['h1', 'h2', '.aeo-answer-block']}
+        speakableSelectors={['h1', 'h2']}
       />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-10">
-        {/* Guided Edition -> Date Selection on First Visit, or Persistent Switcher Bar After Selection */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-8">
+        {/* Clean Editorial Nameplate */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-4 border-b border-neutral-200 dark:border-neutral-800">
+          <div>
+            <p className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80]">
+              सच के साथ, जनता के विश्वास के साथ
+            </p>
+            <h1 className="font-editorial text-3xl sm:text-4xl font-extrabold tracking-tight text-neutral-950 dark:text-white mt-0.5">
+              MAHEEP NEWS PORTAL
+            </h1>
+          </div>
+          <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-400">
+            28 States &amp; 8 UTs · 339 Cities · 25 Pages × 15 Reports Daily
+          </p>
+        </div>
+
+        {/* Simple Single-Row Edition, City & Date Filter */}
         <EditionDateSelector states={data?.states || []} />
 
-        {!editionSetupDone ? (
-          <div className="space-y-10 pt-2">
-            {(data?.latest || []).length > 0 && (
-              <section className="pt-6 border-t border-neutral-200 dark:border-neutral-800 space-y-5">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="font-editorial text-2xl font-bold text-neutral-950 dark:text-white">
-                      Today’s Top Dispatches &amp; Daily E-Paper Highlights
-                    </h2>
-                    <p className="text-xs text-neutral-600 dark:text-neutral-400 mt-0.5">
-                      Open any story below or read the complete 25-page Maheep E-Paper free in English and हिन्दी.
-                    </p>
-                  </div>
-                  <Link
-                    to="/epaper"
-                    className="px-4 py-2 rounded bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold whitespace-nowrap"
-                  >
-                    Open 25-Page E-Paper
-                  </Link>
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                  {(data?.latest || []).slice(0, 4).map((art) => (
-                    <NewsCard key={art.id} article={art} />
-                  ))}
-                </div>
-              </section>
-            )}
-            <AeoFaqSection />
+        {loading && !data ? (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-pulse">
+            <div className="lg:col-span-8 h-80 bg-neutral-200 dark:bg-neutral-800 rounded-lg" />
+            <div className="lg:col-span-4 h-80 bg-neutral-200 dark:bg-neutral-800 rounded-lg" />
           </div>
         ) : (
           <>
-            {/* CRO High-Converting Morning E-Paper & Daily Briefing Strip */}
-            {(growthConfig?.cro_sticky_bar_enabled ?? true) && (
-              <div className="rounded-lg bg-[#EAF5E5]/70 dark:bg-[#00451F]/30 border border-[#00652E]/25 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="text-xs sm:text-sm font-medium text-neutral-800 dark:text-neutral-100">
-                  {growthConfig?.cro_cta_headline ||
-                    'Get India’s verified morning E-Paper & top dispatches free every morning at 7 AM IST'}
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <Link
-                    to={epaperHref}
-                    onClick={() => trackGrowthEvent('epaper_open', { cta_variant: 'cro_top_strip' })}
-                    className="px-3.5 py-1.5 rounded bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold whitespace-nowrap transition-colors"
-                  >
-                    {growthConfig?.cro_cta_button || 'Get Free Daily E-Paper'}
-                  </Link>
-                  <Link
-                    to="/guides"
-                    className="px-3 py-1.5 rounded border border-[#00652E]/40 text-[#00652E] dark:text-[#4ade80] text-xs font-semibold hover:bg-white dark:hover:bg-neutral-900 whitespace-nowrap"
-                  >
-                    Citizen Guides
-                  </Link>
-                </div>
-              </div>
-            )}
-
-            <AdSlot placement="header_banner" />
-
-            {loading && !data ? (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-pulse">
-                <div className="lg:col-span-8 h-80 bg-neutral-200 dark:bg-neutral-800 rounded-lg" />
-                <div className="lg:col-span-4 h-80 bg-neutral-200 dark:bg-neutral-800 rounded-lg" />
-              </div>
-            ) : (
-              <>
-                {/* Tier 1: Lead Story + Trending Sidebar */}
-                <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-                  <div className="lg:col-span-9 space-y-8">
-                    {activeCityMeta && (
-                      <div className="border border-neutral-200 dark:border-neutral-800 rounded-lg p-4 bg-[#FBF9F5] dark:bg-neutral-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        <div>
-                          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#00652E] dark:text-[#4ade80]">
-                            <MapPin className="w-3.5 h-3.5" />
-                            <span>Our Pride City Edition · {activeCityMeta.state_name}</span>
-                          </div>
-                          <h2 className="font-editorial text-xl font-bold text-neutral-950 dark:text-white mt-0.5">
-                            {activeCityMeta.name.replace(' (town)', '')} Local News Desk
-                          </h2>
-                          <p className="text-xs text-neutral-600 dark:text-neutral-400 font-mono-tabular mt-0.5">
-                            Census 2011: {new Intl.NumberFormat('en-IN').format(activeCityMeta.census_2011)} ·{' '}
-                            {Math.abs(activeCityMeta.lat).toFixed(2)}°N {Math.abs(activeCityMeta.lon).toFixed(2)}°E
-                          </p>
-                        </div>
-                        <Link
-                          to={epaperHref}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold whitespace-nowrap shrink-0"
-                        >
-                          <BookOpen className="w-3.5 h-3.5" />
-                          Open {activeCityMeta.name.replace(' (town)', '')} E-Paper
-                        </Link>
+            {/* Tier 1: Front Page (Lead + Featured | E-Paper + Trending + Poll + Tools) */}
+            <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+              <div className="lg:col-span-8 space-y-8">
+                {activeCityMeta && (
+                  <div className="border border-neutral-200 dark:border-neutral-800 rounded-lg p-4 bg-[#FBF9F5] dark:bg-neutral-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#00652E] dark:text-[#4ade80]">
+                        <MapPin className="w-3.5 h-3.5" />
+                        <span>Our Pride · {activeCityMeta.state_name}</span>
                       </div>
-                    )}
-
-                    {leadArticle ? (
-                      <NewsCard article={leadArticle} variant="lead" />
-                    ) : (
-                      <div className="p-8 border border-neutral-200 dark:border-neutral-800 rounded-lg text-center space-y-4 bg-white dark:bg-neutral-900">
-                        <h2 className="font-editorial text-2xl font-bold text-neutral-950 dark:text-white">
-                          No {activeCityMeta ? activeCityMeta.name.replace(' (town)', '') : activeMeta.brand} dispatches found{selectedDate ? ` for ${selectedDate}` : ''}
-                        </h2>
-                        <p className="text-sm text-neutral-600 dark:text-neutral-400 max-w-md mx-auto">
-                          Try viewing all recent dates for {activeCityMeta ? activeCityMeta.name.replace(' (town)', '') : activeMeta.brand}, switching to another desk, or adjusting your language filter.
-                        </p>
-                        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-                          {selectedDate && (
-                            <button
-                              type="button"
-                              onClick={() => setSelectedDate('')}
-                              className="px-4 py-2 rounded bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold"
-                            >
-                              Show All Dates for {activeMeta.brand}
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => setEditionAndDate('all', '', '')}
-                            className="px-4 py-2 rounded border border-neutral-300 dark:border-neutral-700 text-neutral-800 dark:text-neutral-200 text-xs font-semibold hover:border-[#00652E]"
-                          >
-                            Browse All Desks
-                          </button>
-                          <button
-                            type="button"
-                            onClick={reopenEditionPicker}
-                            className="px-4 py-2 rounded border border-[#00652E]/40 text-[#00652E] dark:text-[#4ade80] text-xs font-semibold hover:bg-[#EAF5E5]/50"
-                          >
-                            Reopen Guided Picker
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {secondaryFeatured.length > 0 && (
-                      <div>
-                        <div className="flex items-center justify-between mb-4">
-                          <h2 className="font-editorial text-xl font-bold text-neutral-950 dark:text-white">
-                            {selectedEdition === 'all'
-                              ? 'Featured Dispatches'
-                              : activeCityMeta
-                                ? `${activeCityMeta.name.replace(' (town)', '')} · Our Pride Dispatches`
-                                : `${activeMeta.brand} — Featured Dispatches`}
-                          </h2>
-                          <Link to="/search" className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline">
-                            Browse All Stories
-                          </Link>
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-                          {secondaryFeatured.map((art) => (
-                            <NewsCard key={art.id} article={art} />
-                          ))}
-                        </div>
-                      </div>
-                    )}
+                      <h2 className="font-editorial text-xl font-bold text-neutral-950 dark:text-white mt-0.5">
+                        {activeCityMeta.name.replace(' (town)', '')} News
+                      </h2>
+                    </div>
+                    <Link
+                      to={epaperHref}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                    >
+                      <BookOpen className="w-3.5 h-3.5" />
+                      Open {activeCityMeta.name.replace(' (town)', '')} E-Paper (25 Pages)
+                    </Link>
                   </div>
+                )}
 
-              {/* Right Column: Trending & Daily E-Paper Preview */}
-              <aside className="lg:col-span-3 space-y-8">
-                <div className="border border-neutral-200 dark:border-neutral-800 rounded-lg p-5 bg-white dark:bg-neutral-900">
-                  <div className="flex items-center gap-2 pb-3 border-b border-neutral-200 dark:border-neutral-800">
-                    <TrendingUp className="w-4 h-4 text-[#DF2525]" />
-                    <h2 className="font-editorial text-lg font-bold text-neutral-950 dark:text-white">
-                      Trending Stories
+                {leadArticle ? (
+                  <NewsCard article={leadArticle} variant="lead" />
+                ) : (
+                  <div className="p-8 border border-neutral-200 dark:border-neutral-800 rounded-lg text-center space-y-4 bg-white dark:bg-neutral-900">
+                    <h2 className="font-editorial text-2xl font-bold text-neutral-950 dark:text-white">
+                      No {activeCityMeta ? activeCityMeta.name.replace(' (town)', '') : activeMeta.brand} stories found{selectedDate ? ` for ${selectedDate}` : ''}
                     </h2>
+                    <div className="flex flex-wrap items-center justify-center gap-3">
+                      {selectedDate && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedDate('')}
+                          className="px-4 py-2 rounded bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold"
+                        >
+                          Show Latest Dates
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setEditionAndDate('all', '', '', '')}
+                        className="px-4 py-2 rounded border border-neutral-300 dark:border-neutral-700 text-xs font-semibold hover:border-[#00652E]"
+                      >
+                        Show All News
+                      </button>
+                    </div>
                   </div>
-                  <div className="divide-y divide-neutral-100 dark:divide-neutral-800">
-                    {(data?.trending || []).slice(0, 5).map((art, idx) => (
-                      <div key={art.id} className="py-3 first:pt-3 last:pb-0">
-                        <div className="flex items-start gap-3">
-                          <span className="font-mono-tabular text-sm font-bold text-[#00652E] dark:text-[#4ade80] mt-0.5">
-                            0{idx + 1}
-                          </span>
-                          <div>
-                            <Link
-                              to={`/news/${art.slug}`}
-                              className="text-sm font-semibold leading-snug text-neutral-900 dark:text-neutral-100 hover:text-[#00652E] dark:hover:text-[#4ade80]"
-                            >
-                              {art.title}
-                            </Link>
-                            <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
-                              {art.category_name} · {formatIndiaDate(art.published_at)}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
+                )}
+
+                {secondaryFeatured.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+                    {secondaryFeatured.map((art) => (
+                      <NewsCard key={art.id} article={art} />
                     ))}
                   </div>
-                </div>
+                )}
+              </div>
 
-                {/* E-Paper Preview Card */}
+              {/* Clean Right Sidebar */}
+              <aside className="lg:col-span-4 space-y-6">
                 {data?.latestEdition && (
                   <div className="rounded-lg bg-[#EAF5E5] dark:bg-[#00451F]/40 border border-[#00652E]/20 dark:border-[#159B42]/30 p-5">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-[#00652E] dark:text-[#4ade80] mb-2">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[#00652E] dark:text-[#4ade80] mb-1.5">
                       <BookOpen className="w-4 h-4" />
-                      <span>Today’s Digital Broadsheet</span>
+                      <span>Today’s Free E-Paper</span>
                     </div>
-                    <h3 className="font-editorial text-lg font-bold text-neutral-950 dark:text-white">
+                    <h2 className="font-editorial text-lg font-bold text-neutral-950 dark:text-white">
                       {data.latestEdition.title}
-                    </h3>
+                    </h2>
                     <p className="mt-1 text-xs text-neutral-700 dark:text-neutral-300 font-mono-tabular">
-                      {data.latestEdition.page_count} A4 Pages · {data.latestEdition.article_count} Stories
+                      {data.latestEdition.page_count} Pages · 15/Page ({data.latestEdition.article_count} Stories)
                     </p>
-                    <div className="mt-4 flex flex-wrap gap-2">
+                    <div className="mt-4 flex gap-2">
                       <Link
                         to={epaperHref}
                         className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded bg-[#00652E] text-white text-xs font-semibold hover:bg-[#00451F] transition-colors whitespace-nowrap"
@@ -412,35 +323,68 @@ export function HomePage() {
                         rel="noreferrer"
                         className="inline-flex items-center justify-center gap-1 py-2 px-3 rounded border border-[#00652E] text-[#00652E] dark:text-[#4ade80] dark:border-[#4ade80] text-xs font-semibold hover:bg-white dark:hover:bg-neutral-900 transition-colors whitespace-nowrap"
                       >
-                        <Download className="w-3.5 h-3.5" /> Print
+                        <Download className="w-3.5 h-3.5" /> PDF
                       </a>
                     </div>
                   </div>
                 )}
 
+                <div className="border border-neutral-200 dark:border-neutral-800 rounded-lg p-5 bg-white dark:bg-neutral-900">
+                  <div className="flex items-center gap-2 pb-3 border-b border-neutral-200 dark:border-neutral-800">
+                    <TrendingUp className="w-4 h-4 text-[#DF2525]" />
+                    <h2 className="font-editorial text-lg font-bold text-neutral-950 dark:text-white">
+                      Most Read
+                    </h2>
+                  </div>
+                  <div className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                    {(data?.trending || []).slice(0, 5).map((art, idx) => (
+                      <div key={art.id} className="py-3 first:pt-3 last:pb-0 flex items-start gap-3">
+                        <span className="font-mono-tabular text-sm font-bold text-[#00652E] dark:text-[#4ade80] mt-0.5">
+                          0{idx + 1}
+                        </span>
+                        <div>
+                          <Link
+                            to={`/news/${art.slug}`}
+                            className="text-sm font-semibold leading-snug text-neutral-900 dark:text-neutral-100 hover:text-[#00652E] dark:hover:text-[#4ade80]"
+                          >
+                            {art.title}
+                          </Link>
+                          <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+                            {art.category_name} · {formatIndiaDate(art.published_at)}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
                 <PollWidget />
 
-                <div className="border border-neutral-200 dark:border-neutral-800 rounded-lg p-4 bg-white dark:bg-neutral-900 space-y-2.5 text-xs">
-                  <Link
-                    to="/briefing"
-                    className="flex items-center justify-between gap-2 font-semibold text-neutral-900 dark:text-neutral-100 hover:text-[#00652E]"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      <Headphones className="w-4 h-4 text-[#00652E] dark:text-[#4ade80]" />
-                      60s Audio Briefing &amp; Ask AI
-                    </span>
-                    <span>→</span>
-                  </Link>
-                  <div className="border-t border-neutral-100 dark:border-neutral-800 pt-2.5">
+                {/* Compact Reader Tools Box */}
+                <div className="border border-neutral-200 dark:border-neutral-800 rounded-lg p-4 bg-[#FBF9F5] dark:bg-neutral-900 space-y-2.5 text-xs">
+                  <div className="font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                    Quick Reader Tools
+                  </div>
+                  <div className="grid grid-cols-1 gap-2">
                     <Link
-                      to="/timelines"
-                      className="flex items-center justify-between gap-2 font-semibold text-neutral-900 dark:text-neutral-100 hover:text-[#00652E]"
+                      to="/briefing"
+                      className="flex items-center justify-between px-3 py-2 rounded border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 hover:border-[#00652E] font-medium"
                     >
                       <span className="inline-flex items-center gap-2">
-                        <History className="w-4 h-4 text-[#00652E] dark:text-[#4ade80]" />
-                        News Timelines &amp; Public Data
+                        <Headphones className="w-3.5 h-3.5 text-[#00652E] dark:text-[#4ade80]" />
+                        60s Audio Briefing &amp; News Q&amp;A
                       </span>
-                      <span>→</span>
+                      <ArrowRight className="w-3.5 h-3.5 text-neutral-400" />
+                    </Link>
+                    <Link
+                      to="/timelines"
+                      className="flex items-center justify-between px-3 py-2 rounded border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 hover:border-[#00652E] font-medium"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Clock className="w-3.5 h-3.5 text-[#00652E] dark:text-[#4ade80]" />
+                        Developing Story Timelines
+                      </span>
+                      <ArrowRight className="w-3.5 h-3.5 text-neutral-400" />
                     </Link>
                   </div>
                 </div>
@@ -451,221 +395,235 @@ export function HomePage() {
 
             {/* Tier 2: Latest News Grid */}
             {latestFeed.length > 0 && (
-              <section className="pt-4 border-t border-neutral-200 dark:border-neutral-800">
-                <div className="flex items-center justify-between mb-6">
+              <section className="pt-6 border-t border-neutral-200 dark:border-neutral-800">
+                <div className="flex items-center justify-between mb-5">
                   <h2 className="font-editorial text-2xl font-bold text-neutral-950 dark:text-white">
-                    {selectedEdition === 'all' ? 'Latest News' : `${activeMeta.brand} — More Stories`}
+                    {selectedEdition === 'all' ? 'Latest Stories' : `${activeMeta.brand} Stories`}
                   </h2>
                   <Link
                     to="/search"
-                    className="inline-flex items-center gap-1 text-sm font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline"
                   >
-                    All Latest <ArrowRight className="w-4 h-4" />
+                    Browse All <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                  {latestFeed.slice(0, selectedEdition === 'all' ? 4 : 8).map((art) => (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                  {latestFeed.slice(0, 4).map((art) => (
                     <NewsCard key={art.id} article={art} />
                   ))}
                 </div>
               </section>
             )}
 
-            <AdSlot placement="homepage_mid" />
-
-            {/* Tier 3: National & States Split */}
-            <section className="grid grid-cols-1 lg:grid-cols-2 gap-10 pt-6 border-t border-neutral-200 dark:border-neutral-800">
-              <div>
-                <div className="flex items-center justify-between mb-4 pb-2 border-b-2 border-[#00652E]">
-                  <h2 className="font-editorial text-xl font-bold text-neutral-950 dark:text-white">
-                    National &amp; Policy
-                  </h2>
-                  <Link to="/national" className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline">
-                    View National Desk
-                  </Link>
-                </div>
+            {/* Tier 3: National, States, Business, Sports, Technology & Education */}
+            <section className="space-y-8 pt-6 border-t border-neutral-200 dark:border-neutral-800">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
                 <div>
+                  <div className="flex items-center justify-between mb-3 pb-2 border-b border-neutral-300 dark:border-neutral-700">
+                    <h2 className="font-editorial text-lg font-bold">National</h2>
+                    <Link to="/national" className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline">
+                      More
+                    </Link>
+                  </div>
                   {nationalList.map((art) => (
                     <NewsCard key={art.id} article={art} variant="compact" />
                   ))}
                 </div>
-              </div>
 
-              <div>
-                <div className="flex items-center justify-between mb-4 pb-2 border-b-2 border-[#00652E]">
-                  <h2 className="font-editorial text-xl font-bold text-neutral-950 dark:text-white">
-                    States &amp; Regions
-                  </h2>
-                  <Link to="/states" className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline">
-                    All 28 States &amp; 8 UTs
-                  </Link>
-                </div>
                 <div>
+                  <div className="flex items-center justify-between mb-3 pb-2 border-b border-neutral-300 dark:border-neutral-700">
+                    <h2 className="font-editorial text-lg font-bold">States &amp; UTs</h2>
+                    <Link to="/states" className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline">
+                      All 36
+                    </Link>
+                  </div>
                   {stateList.length > 0 ? (
                     stateList.map((art) => <NewsCard key={art.id} article={art} variant="compact" />)
                   ) : (
-                    <p className="text-xs text-neutral-500 py-4">Regional dispatches updating shortly.</p>
+                    <p className="text-xs text-neutral-500 py-4">State dispatches updating shortly.</p>
                   )}
                 </div>
 
-                {/* Quick State Directory Links */}
-                <div className="mt-4 pt-4 border-t border-neutral-200 dark:border-neutral-800">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-neutral-600 dark:text-neutral-400 mb-2">
-                    <MapPin className="w-3.5 h-3.5 text-[#00652E]" />
-                    <span>Explore Regional Editions</span>
-                  </div>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1.5 text-xs">
-                    {topStates.map((st) => (
-                      <Link
-                        key={st.id}
-                        to={`/states/${st.slug}`}
-                        className="text-neutral-700 dark:text-neutral-300 hover:text-[#00652E] dark:hover:text-[#4ade80] hover:underline"
-                      >
-                        {st.name}
-                      </Link>
-                    ))}
-                    <Link to="/states" className="font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline">
-                      All 36 States &amp; UTs →
+                <div>
+                  <div className="flex items-center justify-between mb-3 pb-2 border-b border-neutral-300 dark:border-neutral-700">
+                    <h2 className="font-editorial text-lg font-bold">Business</h2>
+                    <Link to="/business-sports" className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline">
+                      More
                     </Link>
                   </div>
+                  {businessList.map((art) => (
+                    <NewsCard key={art.id} article={art} variant="compact" />
+                  ))}
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-3 pb-2 border-b border-neutral-300 dark:border-neutral-700">
+                    <h2 className="font-editorial text-lg font-bold">Sports</h2>
+                    <Link to="/business-sports?tab=sports" className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline">
+                      More
+                    </Link>
+                  </div>
+                  {sportsList.length > 0 ? (
+                    sportsList.map((art) => <NewsCard key={art.id} article={art} variant="compact" />)
+                  ) : (
+                    <p className="text-xs text-neutral-500 py-4">Sports dispatches updating shortly.</p>
+                  )}
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-3 pb-2 border-b border-neutral-300 dark:border-neutral-700">
+                    <h2 className="font-editorial text-lg font-bold">Technology &amp; Science</h2>
+                    <Link to="/search?q=technology" className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline">
+                      More
+                    </Link>
+                  </div>
+                  {techList.length > 0 ? (
+                    techList.map((art) => <NewsCard key={art.id} article={art} variant="compact" />)
+                  ) : (
+                    <p className="text-xs text-neutral-500 py-4">Science &amp; tech updates loading.</p>
+                  )}
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-3 pb-2 border-b border-neutral-300 dark:border-neutral-700">
+                    <h2 className="font-editorial text-lg font-bold">Education &amp; Culture</h2>
+                    <Link to="/search?q=education" className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline">
+                      More
+                    </Link>
+                  </div>
+                  {educationList.length > 0 ? (
+                    educationList.map((art) => <NewsCard key={art.id} article={art} variant="compact" />)
+                  ) : (
+                    <p className="text-xs text-neutral-500 py-4">Education &amp; culture reports loading.</p>
+                  )}
                 </div>
               </div>
+
+              {/* Clean Single-Line States Quick Directory */}
+              {topStates.length > 0 && (
+                <div className="pt-4 border-t border-neutral-200 dark:border-neutral-800 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+                  <span className="font-semibold text-neutral-500 dark:text-neutral-400">Browse States:</span>
+                  {topStates.map((st) => (
+                    <Link
+                      key={st.id}
+                      to={`/states/${st.slug}`}
+                      className="text-neutral-700 dark:text-neutral-300 hover:text-[#00652E] dark:hover:text-[#4ade80] hover:underline"
+                    >
+                      {st.name}
+                    </Link>
+                  ))}
+                  <Link
+                    to="/states"
+                    className="font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline"
+                  >
+                    All 36 States &amp; 339 Cities →
+                  </Link>
+                </div>
+              )}
             </section>
 
-            {/* Tier 4: Business, Sports, Technology & Education */}
-            <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 pt-6 border-t border-neutral-200 dark:border-neutral-800">
-              <div>
-                <div className="flex items-center justify-between mb-3 pb-2 border-b border-neutral-300 dark:border-neutral-700">
-                  <h2 className="font-editorial text-lg font-bold">Business</h2>
-                  <Link to="/business-sports" className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80]">More</Link>
-                </div>
-                {businessList.map((art) => (
-                  <NewsCard key={art.id} article={art} variant="compact" />
-                ))}
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-3 pb-2 border-b border-neutral-300 dark:border-neutral-700">
-                  <h2 className="font-editorial text-lg font-bold">Sports</h2>
-                  <Link to="/business-sports?tab=sports" className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80]">More</Link>
-                </div>
-                {sportsList.length > 0 ? (
-                  sportsList.map((art) => <NewsCard key={art.id} article={art} variant="compact" />)
-                ) : (
-                  <p className="text-xs text-neutral-500 py-4">Sports dispatches updating shortly.</p>
-                )}
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-3 pb-2 border-b border-neutral-300 dark:border-neutral-700">
-                  <h2 className="font-editorial text-lg font-bold">Technology &amp; Science</h2>
-                  <Link to="/search?category=technology" className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80]">More</Link>
-                </div>
-                {techList.map((art) => (
-                  <NewsCard key={art.id} article={art} variant="compact" />
-                ))}
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-3 pb-2 border-b border-neutral-300 dark:border-neutral-700">
-                  <h2 className="font-editorial text-lg font-bold">Education &amp; Culture</h2>
-                  <Link to="/search?category=education" className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80]">More</Link>
-                </div>
-                {educationList.map((art) => (
-                  <NewsCard key={art.id} article={art} variant="compact" />
-                ))}
-              </div>
-            </section>
-
-            {/* Content Marketing: Citizen Guides, Explainers & Videos */}
+            {/* Tier 4: Citizen Guides, Explainers & Videos */}
             {guides.length > 0 && (
-              <section className="pt-6 border-t border-neutral-200 dark:border-neutral-800 space-y-5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Compass className="w-5 h-5 text-[#00652E] dark:text-[#4ade80]" />
+              <section className="pt-6 border-t border-neutral-200 dark:border-neutral-800">
+                <div className="flex items-center justify-between mb-5">
+                  <div>
                     <h2 className="font-editorial text-2xl font-bold text-neutral-950 dark:text-white">
-                      Citizen Guides, Explainers &amp; Videos
+                      Citizen Guides &amp; Explainers
                     </h2>
+                    <p className="text-xs text-neutral-600 dark:text-neutral-400 mt-0.5">
+                      Practical handbooks, UPSC notes, cyber safety checklists, and video briefings
+                    </p>
                   </div>
                   <Link
                     to="/guides"
-                    className="inline-flex items-center gap-1 text-sm font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline whitespace-nowrap"
                   >
-                    Explore Library <ArrowRight className="w-4 h-4" />
+                    All Guides <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
                 </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-                  {guides.slice(0, 3).map((g) => (
-                    <Link
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  {guides.map((g) => (
+                    <article
                       key={g.id}
-                      to={`/guides/${g.slug}`}
-                      className="border border-neutral-200 dark:border-neutral-800 rounded-lg p-4 bg-white dark:bg-neutral-900 hover:border-[#00652E] transition-colors flex flex-col justify-between gap-2"
+                      className="border border-neutral-200 dark:border-neutral-800 rounded-lg overflow-hidden bg-white dark:bg-neutral-900 flex flex-col"
                     >
-                      <div className="space-y-1.5">
-                        <div className="text-[11px] font-semibold uppercase tracking-wide text-[#00652E] dark:text-[#4ade80]">
-                          {g.guide_type} · {g.category}
+                      {g.image_url && (
+                        <div className="aspect-[16/9] bg-neutral-100 dark:bg-neutral-800 overflow-hidden">
+                          <ArticleImage
+                            src={g.image_url}
+                            alt={g.title}
+                            href={`/guides/${g.slug}`}
+                            category={g.category}
+                            sourceName={g.author || 'Maheep Desk'}
+                            className="w-full h-full object-cover"
+                          />
                         </div>
-                        <h3 className="font-editorial text-base font-bold text-neutral-950 dark:text-white leading-snug">
-                          {g.title}
-                        </h3>
-                        <p className="text-xs text-neutral-600 dark:text-neutral-400 line-clamp-2">{g.summary}</p>
+                      )}
+                      <div className="p-4 flex-1 flex flex-col justify-between space-y-2">
+                        <div>
+                          <div className="text-[11px] font-semibold uppercase tracking-wide text-[#00652E] dark:text-[#4ade80]">
+                            {g.category} · {g.read_minutes} min
+                          </div>
+                          <h3 className="font-editorial text-base font-bold text-neutral-950 dark:text-white mt-1 leading-snug">
+                            <Link to={`/guides/${g.slug}`} className="hover:text-[#00652E] dark:hover:text-[#4ade80]">
+                              {g.title}
+                            </Link>
+                          </h3>
+                          <p className="text-xs text-neutral-600 dark:text-neutral-400 mt-1.5 line-clamp-2">
+                            {g.summary}
+                          </p>
+                        </div>
+                        <Link
+                          to={`/guides/${g.slug}`}
+                          className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline pt-1"
+                        >
+                          Read Guide →
+                        </Link>
                       </div>
-                      <span className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80]">
-                        Read Guide ({g.read_minutes} min) →
-                      </span>
-                    </Link>
+                    </article>
                   ))}
                 </div>
               </section>
             )}
 
-            {/* AEO & GEO Direct-Answer Highlights */}
-            <AeoFaqSection />
-
-            {/* Free Morning Dispatch Callout */}
-            <section className="rounded-xl bg-[#EAF5E5] dark:bg-neutral-900 border border-[#00652E]/20 dark:border-neutral-800 p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
-              <div className="max-w-xl">
-                <h2 className="font-editorial text-2xl font-bold text-neutral-950 dark:text-white">
-                  Free Morning Dispatch from Maheep News Portal
+            {/* Tier 5: Simple Free Morning Dispatch Signup Strip */}
+            <section className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-[#FBF9F5] dark:bg-neutral-900 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#00652E] dark:text-[#4ade80]">
+                  <Mail className="w-4 h-4" />
+                  <span>Free Morning Dispatch</span>
+                </div>
+                <h2 className="font-editorial text-xl font-bold text-neutral-950 dark:text-white">
+                  Receive today’s 25-page E-Paper directly every morning
                 </h2>
-                <p className="mt-2 text-sm text-neutral-700 dark:text-neutral-300">
-                  Verified Hindi and English summaries of India’s Parliament, state capitals, markets, and daily 25-page E-Paper delivered at 7:00 AM IST — 100% free.
+                <p className="text-xs text-neutral-600 dark:text-neutral-400">
+                  100% free in English and हिन्दी — zero subscription fees or paywalls.
                 </p>
               </div>
-              <form onSubmit={handleSubscribe} className="flex flex-col sm:flex-row gap-2 w-full md:w-auto">
-                <input
-                  type="email"
-                  required
-                  value={newsletterEmail}
-                  onChange={(e) => setNewsletterEmail(e.target.value)}
-                  placeholder="reader@example.com"
-                  className="px-4 py-2.5 text-sm rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 min-w-[240px]"
-                />
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 rounded-md bg-[#00652E] hover:bg-[#00451F] text-white text-sm font-semibold whitespace-nowrap transition-colors"
-                >
-                  Get Free Briefing
-                </button>
-              </form>
-            </section>
-            {newsletterFeedback && (
-              <div className="-mt-8 space-y-1">
-                <p className="text-sm font-medium text-[#00652E] dark:text-[#4ade80]">{newsletterFeedback}</p>
-                {newsletterConfirmUrl && (
-                  <a
-                    href={newsletterConfirmUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-block text-xs underline font-semibold text-[#00451F] dark:text-[#4ade80]"
+              <div className="w-full lg:w-auto lg:min-w-[340px]">
+                <form onSubmit={handleDispatchSignup} className="flex gap-2">
+                  <input
+                    type="email"
+                    required
+                    value={dispatchEmail}
+                    onChange={(e) => setDispatchEmail(e.target.value)}
+                    placeholder="Enter your email address"
+                    className="flex-1 min-w-0 px-3 py-2 text-xs sm:text-sm rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100"
+                  />
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-md bg-[#00652E] hover:bg-[#00451F] text-white text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
                   >
-                    Click to Confirm Email Alert →
-                  </a>
-                )}
+                    Get Alert
+                  </button>
+                </form>
+                {dispatchMsg && <p className="mt-1.5 text-xs text-[#00652E] dark:text-[#4ade80] font-medium">{dispatchMsg}</p>}
+                {dispatchErr && <p className="mt-1.5 text-xs text-[#DF2525]">{dispatchErr}</p>}
               </div>
-            )}
-              </>
-            )}
+            </section>
+
+            {/* Tier 6: Direct Answers & E-Paper Highlights (AEO/GEO) */}
+            <AeoFaqSection />
           </>
         )}
       </div>

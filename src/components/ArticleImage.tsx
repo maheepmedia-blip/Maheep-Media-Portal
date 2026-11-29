@@ -87,7 +87,7 @@ export function ArticleImage({
         imageElement
       )}
       {showAuthenticBadge && (
-        <div className="absolute bottom-2.5 right-2.5 z-10">
+        <div className="absolute bottom-2.5 right-2.5 z-10 no-print">
           <VerifiedAuthenticBadge
             variant="overlay"
             sourceName={sourceName}
