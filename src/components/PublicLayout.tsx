@@ -183,15 +183,15 @@ export function PublicLayout({ children, breakingNews = [] }: PublicLayoutProps)
 
       {/* Clean Single-Row Sticky Top Navigation */}
       <header className="sticky top-0 z-40 bg-white/95 dark:bg-neutral-950/95 backdrop-blur border-b border-neutral-200 dark:border-neutral-800 no-print">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4 sm:gap-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-8">
           <Link
             to="/"
-            className="font-editorial text-lg sm:text-xl font-bold tracking-tight text-[#00652E] dark:text-[#4ade80] whitespace-nowrap shrink-0"
+            className="font-editorial text-xl sm:text-2xl font-bold tracking-tight text-[#00652E] dark:text-[#4ade80] whitespace-nowrap shrink-0"
           >
             Maheep News Portal
           </Link>
 
-          <nav className="hidden lg:flex items-center gap-6" aria-label="Primary navigation">
+          <nav className="hidden lg:flex items-center gap-7" aria-label="Primary navigation">
             <NavLink to="/" end className={navLinkClass}>
               Home
             </NavLink>
@@ -269,10 +269,21 @@ export function PublicLayout({ children, breakingNews = [] }: PublicLayoutProps)
             </div>
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setCmdSearchOpen(true)}
+              aria-label="Quick search (Ctrl+K)"
+              className="hidden sm:inline-flex items-center gap-2 px-2.5 py-1.5 rounded-sm border border-neutral-200 dark:border-neutral-800 text-xs text-neutral-500 dark:text-neutral-400 hover:border-neutral-400 dark:hover:border-neutral-600 transition-colors"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span>Search</span>
+              <kbd className="font-mono-tabular text-[10px] text-neutral-400">⌘K</kbd>
+            </button>
             <Link
               to="/epaper"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold bg-[#00652E] text-white hover:bg-[#00451F] transition-colors whitespace-nowrap shrink-0"
+              onClick={() => trackGrowthEvent('epaper_open', { cta_variant: 'header_nav_cta', language })}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-sm text-xs font-semibold bg-[#00652E] text-white hover:bg-[#00451F] transition-colors whitespace-nowrap shrink-0"
             >
               <BookOpen className="w-3.5 h-3.5" />
               E-Paper
@@ -280,7 +291,7 @@ export function PublicLayout({ children, breakingNews = [] }: PublicLayoutProps)
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
-              className="lg:hidden p-2 rounded-md text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800"
+              className="lg:hidden p-2 rounded-sm text-neutral-700 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800"
               aria-label="Toggle navigation menu"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -322,96 +333,96 @@ export function PublicLayout({ children, breakingNews = [] }: PublicLayoutProps)
         )}
       </header>
 
-      {/* Quiet Single-Line Reader Utility Bar (non-sticky) */}
-      <div className="bg-[#FBF9F5] dark:bg-neutral-900/70 border-b border-neutral-200 dark:border-neutral-800 no-print">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-600 dark:text-neutral-300">
+      {/* Quiet Single-Line Hairline Utility Strip (non-sticky) */}
+      <div className="bg-white dark:bg-neutral-950 border-b border-neutral-100 dark:border-neutral-900 no-print">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-500 dark:text-neutral-400">
           <div className="flex flex-wrap items-center gap-2.5 font-mono-tabular">
             <span>{clock.dateLabel}</span>
-            <span aria-hidden="true" className="text-neutral-400">·</span>
-            <span className="font-semibold text-[#00652E] dark:text-[#4ade80]">{clock.timeLabel}</span>
+            <span aria-hidden="true" className="text-neutral-300 dark:text-neutral-700">·</span>
+            <span className="font-medium text-[#00652E] dark:text-[#4ade80]">{clock.timeLabel}</span>
             <WeatherWidget />
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-4 flex-wrap">
             <div
-              className="inline-flex items-center rounded-md bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-700 p-0.5"
+              className="inline-flex items-center gap-2.5"
               role="group"
               aria-label="Language filter"
             >
-              {(['all', 'en', 'hi'] as const).map((lang) => (
-                <button
-                  key={lang}
-                  type="button"
-                  onClick={() => setLanguage(lang)}
-                  className={`px-2 py-0.5 rounded text-xs font-medium transition-colors whitespace-nowrap ${
-                    language === lang
-                      ? 'bg-[#00652E] text-white'
-                      : 'text-neutral-600 dark:text-neutral-300 hover:text-[#00652E]'
-                  }`}
-                >
-                  {lang === 'all' ? 'All' : lang === 'en' ? 'English' : 'हिन्दी'}
-                </button>
+              {(['all', 'en', 'hi'] as const).map((lang, idx) => (
+                <React.Fragment key={lang}>
+                  {idx > 0 && <span aria-hidden="true" className="text-neutral-300 dark:text-neutral-700">·</span>}
+                  <button
+                    type="button"
+                    onClick={() => setLanguage(lang)}
+                    className={`text-xs transition-colors whitespace-nowrap ${
+                      language === lang
+                        ? 'text-[#00652E] dark:text-[#4ade80] font-semibold underline underline-offset-4'
+                        : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
+                    }`}
+                  >
+                    {lang === 'all' ? 'All' : lang === 'en' ? 'English' : 'हिन्दी'}
+                  </button>
+                </React.Fragment>
               ))}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setCmdSearchOpen(true)}
-              aria-label="Quick search (Ctrl+K)"
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 hover:border-[#00652E] transition-colors whitespace-nowrap"
-            >
-              <Search className="w-3.5 h-3.5 text-[#00652E] dark:text-[#4ade80]" />
-              <span className="hidden sm:inline">Find</span>
-            </button>
+            <span aria-hidden="true" className="hidden sm:inline text-neutral-200 dark:text-neutral-800">|</span>
 
-            <button
-              type="button"
-              onClick={() => setSavedDrawerOpen(true)}
-              aria-label="Saved stories and pages"
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 hover:border-[#00652E] transition-colors whitespace-nowrap"
-            >
-              <Bookmark className="w-3.5 h-3.5 text-[#00652E] dark:text-[#4ade80]" />
-              <span>Saved{savedCount > 0 ? ` (${savedCount})` : ''}</span>
-            </button>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setCmdSearchOpen(true)}
+                aria-label="Quick search (Ctrl+K)"
+                className="sm:hidden inline-flex items-center gap-1 hover:text-[#00652E] dark:hover:text-[#4ade80] transition-colors whitespace-nowrap"
+              >
+                <Search className="w-3.5 h-3.5" />
+                <span>Find</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={toggleDarkMode}
-              aria-label="Toggle color theme"
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 hover:border-[#00652E] transition-colors"
-            >
-              {darkMode ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5 text-[#00652E]" />}
-            </button>
+              <button
+                type="button"
+                onClick={() => setSavedDrawerOpen(true)}
+                aria-label="Saved stories and pages"
+                className="inline-flex items-center gap-1 hover:text-[#00652E] dark:hover:text-[#4ade80] transition-colors whitespace-nowrap"
+              >
+                <Bookmark className="w-3.5 h-3.5" />
+                <span>Saved{savedCount > 0 ? ` (${savedCount})` : ''}</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => setReaderDrawerOpen(true)}
-              aria-label="Reader account"
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 hover:border-[#00652E] transition-colors whitespace-nowrap"
-            >
-              <User className="w-3.5 h-3.5 text-[#00652E] dark:text-[#4ade80]" />
-              <span className="hidden sm:inline">{readerUser ? readerUser.name.split(' ')[0] : 'Account'}</span>
-            </button>
+              <button
+                type="button"
+                onClick={toggleDarkMode}
+                aria-label="Toggle color theme"
+                className="inline-flex items-center gap-1 hover:text-[#00652E] dark:hover:text-[#4ade80] transition-colors"
+              >
+                {darkMode ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5" />}
+              </button>
 
-            <Link
-              to="/admin"
-              className="text-xs font-medium text-neutral-500 dark:text-neutral-400 hover:text-[#00652E] hover:underline whitespace-nowrap ml-1"
-            >
-              Admin
-            </Link>
+              <button
+                type="button"
+                onClick={() => setReaderDrawerOpen(true)}
+                aria-label="Reader account"
+                className="inline-flex items-center gap-1 hover:text-[#00652E] dark:hover:text-[#4ade80] transition-colors whitespace-nowrap"
+              >
+                <User className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{readerUser ? readerUser.name.split(' ')[0] : 'Account'}</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Breaking News Ticker */}
+      {/* Calm Breaking Dispatch Ticker */}
       {breakingNews.length > 0 && (
         <div className="bg-[#00451F] text-white border-b border-[#003417] overflow-hidden no-print">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center h-9">
-            <span className="bg-[#DF2525] text-white text-[11px] font-bold px-2.5 py-0.5 rounded-sm tracking-wide shrink-0 mr-4">
-              BREAKING
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center h-8">
+            <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#fde047] shrink-0 mr-4">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#DF2525]" aria-hidden="true" />
+              Live
             </span>
             <div className="flex-1 overflow-hidden relative">
-              <div className="ticker-track gap-8 text-xs sm:text-sm">
+              <div className="ticker-track gap-8 text-xs">
                 {[...breakingNews, ...breakingNews].map((item, idx) => (
                   <Link
                     key={`${item.id}-${idx}`}
@@ -419,7 +430,7 @@ export function PublicLayout({ children, breakingNews = [] }: PublicLayoutProps)
                     className="whitespace-nowrap hover:underline text-neutral-100 inline-flex items-center gap-3"
                   >
                     <span>{item.title}</span>
-                    <span aria-hidden="true" className="text-[#159B42]">•</span>
+                    <span aria-hidden="true" className="text-[#4ade80]/60">·</span>
                   </Link>
                 ))}
               </div>
@@ -512,6 +523,8 @@ export function PublicLayout({ children, breakingNews = [] }: PublicLayoutProps)
               <a href="/sitemap.xml" className="hover:text-white hover:underline">Sitemap</a>
               <span aria-hidden="true">·</span>
               <a href="/llms.txt" className="hover:text-white hover:underline">llms.txt</a>
+              <span aria-hidden="true">·</span>
+              <Link to="/admin" className="hover:text-white hover:underline">Editorial Admin</Link>
             </div>
           </div>
         </div>

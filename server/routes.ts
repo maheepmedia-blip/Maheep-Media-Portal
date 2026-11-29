@@ -69,7 +69,12 @@ import {
 import { translateNewsItems, type TranslatableNewsItem } from './translator.ts';
 import { getOrCreateIndexNowKey, resolveCanonicalBaseUrl } from './seoMiddleware.ts';
 import { getWeatherForecast } from './weather.ts';
-import { getExpandedDispatchDetail, getPagedScopeWire, type WireScopeType } from './wire300.ts';
+import {
+  exportScopeWireEdition,
+  getExpandedDispatchDetail,
+  getPagedScopeWire,
+  type WireScopeType,
+} from './wire300.ts';
 import { COUNTRIES_DIRECTORY } from '../shared/countries.ts';
 
 function sanitizeSafeUrl(raw: unknown): string {
@@ -215,7 +220,7 @@ export function registerApiRoutes(app: Express): void {
         `Sitemap: ${baseUrl}/sitemap.xml`,
         `Sitemap: ${baseUrl}/sitemap-news.xml`,
         `Sitemap: ${baseUrl}/sitemap-epaper.xml`,
-        `Host: ${baseUrl}`,
+        `Host: ${new URL(baseUrl).host}`,
       ].join('\n'),
     );
   });
@@ -230,12 +235,19 @@ export function registerApiRoutes(app: Express): void {
       .prepare('SELECT slug, title, image_url, updated_at FROM content_guides WHERE published = 1 ORDER BY created_at DESC LIMIT 100')
       .all() as Array<{ slug: string; title: string; image_url: string; updated_at: string }>;
 
+    const latestEd = db
+      .prepare('SELECT edition_date, created_at FROM editions ORDER BY edition_date DESC LIMIT 1')
+      .get() as { edition_date: string; created_at: string } | undefined;
+    const freshIso = latestEd?.created_at
+      ? new Date(latestEd.created_at).toISOString()
+      : new Date().toISOString();
+
     const staticRoutes = [
       '',
+      '/epaper',
       '/national',
       '/states',
       '/business-sports',
-      '/epaper',
       '/guides',
       '/briefing',
       '/timelines',
@@ -246,7 +258,7 @@ export function registerApiRoutes(app: Express): void {
     const urls = [
       ...staticRoutes.map(
         (r) =>
-          `<url><loc>${baseUrl}${r}</loc><changefreq>hourly</changefreq><priority>${r === '' ? '1.0' : '0.8'}</priority></url>`,
+          `<url><loc>${baseUrl}${r}</loc><lastmod>${freshIso}</lastmod><changefreq>hourly</changefreq><priority>${r === '' || r === '/epaper' ? '1.0' : '0.8'}</priority></url>`,
       ),
       ...states.map(
         (st) =>
@@ -324,29 +336,32 @@ export function registerApiRoutes(app: Express): void {
       .all() as Array<{ edition_date: string; created_at: string }>;
     const states = db.prepare('SELECT slug FROM states ORDER BY name ASC').all() as Array<{ slug: string }>;
     const topCities = db
-      .prepare('SELECT slug FROM cities ORDER BY census_2011 DESC LIMIT 120')
+      .prepare('SELECT slug FROM cities ORDER BY census_2011 DESC, name ASC LIMIT 400')
       .all() as Array<{ slug: string }>;
+    const freshEdIso = editionDates[0]?.created_at
+      ? new Date(editionDates[0].created_at).toISOString()
+      : new Date().toISOString();
 
     const urls = [
-      `<url><loc>${baseUrl}/epaper</loc><changefreq>daily</changefreq><priority>1.0</priority></url>`,
-      `<url><loc>${baseUrl}/epaper?section=beacon</loc><changefreq>hourly</changefreq><priority>0.95</priority></url>`,
-      `<url><loc>${baseUrl}/epaper?section=our-pride</loc><changefreq>hourly</changefreq><priority>0.95</priority></url>`,
-      `<url><loc>${baseUrl}/epaper?section=worldwire</loc><changefreq>hourly</changefreq><priority>0.95</priority></url>`,
+      `<url><loc>${baseUrl}/epaper</loc><lastmod>${freshEdIso}</lastmod><changefreq>daily</changefreq><priority>1.0</priority></url>`,
+      `<url><loc>${baseUrl}/epaper?section=beacon</loc><lastmod>${freshEdIso}</lastmod><changefreq>hourly</changefreq><priority>0.95</priority></url>`,
+      `<url><loc>${baseUrl}/epaper?section=our-pride</loc><lastmod>${freshEdIso}</lastmod><changefreq>hourly</changefreq><priority>0.95</priority></url>`,
+      `<url><loc>${baseUrl}/epaper?section=worldwire</loc><lastmod>${freshEdIso}</lastmod><changefreq>hourly</changefreq><priority>0.95</priority></url>`,
       ...editionDates.map(
         (ed) =>
           `<url><loc>${baseUrl}/epaper?date=${encodeURIComponent(ed.edition_date)}</loc><lastmod>${new Date(ed.created_at || `${ed.edition_date}T06:00:00+05:30`).toISOString()}</lastmod><changefreq>daily</changefreq><priority>0.9</priority></url>`,
       ),
       ...states.map(
         (st) =>
-          `<url><loc>${baseUrl}/epaper?section=beacon&amp;scopeType=state&amp;slug=${encodeURIComponent(st.slug)}</loc><changefreq>daily</changefreq><priority>0.8</priority></url>`,
+          `<url><loc>${baseUrl}/epaper?section=beacon&amp;scopeType=state&amp;slug=${encodeURIComponent(st.slug)}</loc><lastmod>${freshEdIso}</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>`,
       ),
       ...topCities.map(
         (ct) =>
-          `<url><loc>${baseUrl}/epaper?section=our-pride&amp;city=${encodeURIComponent(ct.slug)}</loc><changefreq>daily</changefreq><priority>0.8</priority></url>`,
+          `<url><loc>${baseUrl}/epaper?section=our-pride&amp;city=${encodeURIComponent(ct.slug)}</loc><lastmod>${freshEdIso}</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>`,
       ),
       ...COUNTRIES_DIRECTORY.map(
         (c) =>
-          `<url><loc>${baseUrl}/epaper?section=worldwire&amp;scopeType=country&amp;slug=${encodeURIComponent(c.slug)}</loc><changefreq>daily</changefreq><priority>0.75</priority></url>`,
+          `<url><loc>${baseUrl}/epaper?section=worldwire&amp;scopeType=country&amp;slug=${encodeURIComponent(c.slug)}</loc><lastmod>${freshEdIso}</lastmod><changefreq>daily</changefreq><priority>0.75</priority></url>`,
       ),
     ];
 
@@ -1504,6 +1519,50 @@ ${itemsXml}
       res.json(payload);
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to load 300-story E-Paper wire.' });
+    }
+  });
+
+  app.get('/api/epaper/wire300/export', async (req, res) => {
+    const scopeRaw = String(req.query.scope || 'city').trim().toLowerCase();
+    const scopeType: WireScopeType =
+      scopeRaw === 'state' || scopeRaw === 'country' ? scopeRaw : 'city';
+    const slug = String(
+      req.query.slug || (scopeType === 'city' ? 'mumbai' : scopeType === 'state' ? 'maharashtra' : 'india'),
+    )
+      .trim()
+      .toLowerCase();
+    const beat = String(req.query.beat || 'all').trim();
+    const q = String(req.query.q || '').trim();
+    const date = String(req.query.date || '').trim();
+    const lang = req.query.lang === 'hi' || req.query.lang === 'en' ? req.query.lang : 'all';
+    const page = req.query.page ? Math.max(1, Number(req.query.page) || 1) : undefined;
+    const pageSize = Math.min(40, Math.max(10, Number(req.query.pageSize) || 15));
+    const format = String(req.query.format || 'json').trim().toLowerCase();
+
+    try {
+      const exported = await exportScopeWireEdition({
+        scopeType,
+        scopeSlug: slug,
+        beat,
+        q,
+        date,
+        lang,
+        page,
+        pageSize,
+      });
+      if (!exported) {
+        res.status(404).json({ error: `Requested ${scopeType} edition was not found.` });
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      if (format === 'html') {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.send(renderEditionPrintableHtml(exported.edition));
+        return;
+      }
+      res.json(exported);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unable to export selected E-Paper.' });
     }
   });
 

@@ -68,8 +68,8 @@ export function SeoHead({
 }: SeoHeadProps) {
   useEffect(() => {
     document.title = title;
+    document.documentElement.lang = ogLocale === 'hi_IN' ? 'hi' : 'en';
     const canonicalOrigin = getCanonicalBaseOrigin();
-    const runtimeOrigin = typeof window !== 'undefined' ? window.location.origin : canonicalOrigin;
 
     const setMeta = (selector: string, attr: string, value: string) => {
       let el = document.querySelector(selector);
@@ -139,6 +139,7 @@ export function SeoHead({
       const cleanPath = canonicalPath.startsWith('/') ? canonicalPath : `/${canonicalPath}`;
       const fullUrl = `${canonicalOrigin}${cleanPath}`;
       setMeta('meta[property="og:url"]', 'content', fullUrl);
+      setMeta('meta[name="twitter:url"]', 'content', fullUrl);
       setLink('maheep-canonical-link', 'canonical', fullUrl);
       setLink('maheep-hreflang-en', 'alternate', fullUrl, { hreflang: 'en-IN' });
       setLink('maheep-hreflang-hi', 'alternate', fullUrl, { hreflang: 'hi-IN' });
@@ -147,14 +148,14 @@ export function SeoHead({
 
     const prevEl = document.getElementById('maheep-pagination-prev');
     if (prevPath) {
-      setLink('maheep-pagination-prev', 'prev', `${runtimeOrigin}${prevPath}`);
+      setLink('maheep-pagination-prev', 'prev', `${canonicalOrigin}${prevPath}`);
     } else if (prevEl) {
       prevEl.remove();
     }
 
     const nextEl = document.getElementById('maheep-pagination-next');
     if (nextPath) {
-      setLink('maheep-pagination-next', 'next', `${runtimeOrigin}${nextPath}`);
+      setLink('maheep-pagination-next', 'next', `${canonicalOrigin}${nextPath}`);
     } else if (nextEl) {
       nextEl.remove();
     }

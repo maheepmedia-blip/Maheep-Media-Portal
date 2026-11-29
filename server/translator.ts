@@ -61,7 +61,7 @@ function stripBoilerplateEnglishTail(body: string, summary: string): { isBoilerp
       return false;
     }
     if (
-      /^(Click "Read Full Publisher Dispatch"|Source Dispatch:|Our Pride City Dispatch|.*— Reported by )/i.test(p)
+      /^(Click "Read Full Publisher Dispatch"|Source Dispatch:|Our Pride City Dispatch|Open the publisher attribution link below|पूरी रिपोर्ट विस्तार से पढ़ने के लिए नीचे|पूरी मूल रिपोर्ट देखने के लिए नीचे|.*— Reported by )/i.test(p)
     ) {
       return false;
     }
@@ -83,8 +83,8 @@ function buildLocalizedBody(
   if (parts.length <= 1) {
     parts.push(
       targetLang === 'hi'
-        ? `स्रोत: ${sourceName || 'माहीप न्यूज़ डेस्क'}। पूरी मूल रिपोर्ट देखने के लिए नीचे दिए गए स्रोत लिंक का उपयोग करें।`
-        : `Source: ${sourceName || 'Maheep News Desk'}. Open the publisher attribution link below for the complete original report.`,
+        ? `स्रोत डेस्क: ${sourceName || 'माहीप न्यूज़ डेस्क'}।`
+        : `Source Desk: ${sourceName || 'Maheep News Desk'}.`,
     );
   }
   return parts.join('\n\n');
@@ -280,6 +280,32 @@ function saveTranslationRow(
   }
 }
 
+const TRANSLATION_CTA_LINE_RE =
+  /^(Click "Read Full Publisher Dispatch"|पूरी रिपोर्ट विस्तार से पढ़ने के लिए नीचे|Open the publisher attribution link below|पूरी मूल रिपोर्ट देखने के लिए नीचे दिए गए स्रोत लिंक|Source Dispatch:)/i;
+
+function cleanLegacyCtaFromBody(body: string, sourceName: string, targetLang: 'en' | 'hi'): string {
+  const cleaned = (body || '')
+    .split(/\n+/)
+    .map((p) => p.trim())
+    .map((p) =>
+      p
+        .replace(/\s*Open the publisher attribution link below for the complete original report\./gi, '')
+        .replace(/\s*पूरी मूल रिपोर्ट देखने के लिए नीचे दिए गए स्रोत लिंक का उपयोग करें।/g, '')
+        .replace(/\s*Click "Read Full Publisher Dispatch" below[^.\n]*\./gi, '')
+        .replace(/\s*पूरी रिपोर्ट विस्तार से पढ़ने के लिए नीचे[^।\n]*।/g, '')
+        .trim(),
+    )
+    .filter((p) => Boolean(p) && !TRANSLATION_CTA_LINE_RE.test(p));
+  if (cleaned.length <= 1) {
+    cleaned.push(
+      targetLang === 'hi'
+        ? `स्रोत डेस्क: ${sourceName || 'माहीप न्यूज़ डेस्क'}।`
+        : `Source Desk: ${sourceName || 'Maheep News Desk'}.`,
+    );
+  }
+  return cleaned.join('\n\n');
+}
+
 function applyTranslatedFields<T extends TranslatableNewsItem>(
   item: T,
   translated: { title?: string; summary?: string; body?: string },
@@ -288,7 +314,8 @@ function applyTranslatedFields<T extends TranslatableNewsItem>(
   const nextTitle = translated.title || item.title;
   const nextSummary = translated.summary || item.summary || nextTitle;
   const fallbackBody = buildLocalizedBody(nextSummary, [], String(item.source_name || ''), targetLang);
-  const nextBody = translated.body || fallbackBody;
+  const rawBody = translated.body || fallbackBody;
+  const nextBody = cleanLegacyCtaFromBody(rawBody, String(item.source_name || ''), targetLang);
 
   return {
     ...item,

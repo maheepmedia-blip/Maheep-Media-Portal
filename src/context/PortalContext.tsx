@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { getReaderGoogleRedirectResult, signOutFirebaseReader } from '../firebase.ts';
 import type { AdminUser, CityItem, ReaderUser } from '../types/news.ts';
+import { trackGrowthEvent } from '../utils/utm.ts';
 
 export type LanguageFilter = 'all' | 'en' | 'hi';
 export type FontSizeScale = 'sm' | 'md' | 'lg';
@@ -315,6 +316,11 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
       localState: nextState,
       localCity: citySlug,
       done: true,
+    });
+    trackGrowthEvent('city_edition_select', {
+      category_slug: citySlug,
+      language,
+      cta_variant: 'city_selector',
     });
   };
 

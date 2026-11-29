@@ -37,31 +37,39 @@ export function NationalPage() {
   return (
     <PublicLayout>
       <SeoHead
-        title="National News — Maheep News Portal | Parliament, Policy, Defence & Courts"
-        description="Coverage of Indian Parliament, public policy, governance, defence, infrastructure, and Supreme Court legal developments."
+        title="National News — Maheep News Portal | Parliament & Policy"
+        description="Coverage of Indian Parliament, public policy, governance, defence, infrastructure, and Supreme Court legal developments in English and Hindi."
         canonicalPath="/national"
+        ogLocale={language === 'hi' ? 'hi_IN' : 'en_IN'}
+        keywords="india national news, parliament news india, defence policy india, supreme court news, maheep news portal"
+        breadcrumbs={[
+          { name: 'Home', path: '/' },
+          { name: 'National', path: '/national' },
+        ]}
       />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-        <div className="pb-6 border-b border-neutral-200 dark:border-neutral-800">
-          <p className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80]">राष्ट्रीय समाचार · National Desk</p>
-          <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-neutral-950 dark:text-white mt-1">
+        <div className="border-b border-neutral-200 dark:border-neutral-800">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#00652E] dark:text-[#4ade80]">
+            राष्ट्रीय समाचार · The Beacon National Desk
+          </p>
+          <h1 className="font-editorial text-3xl sm:text-4xl font-bold tracking-tight text-neutral-950 dark:text-white mt-1">
             National Affairs, Parliament &amp; Governance
           </h1>
           <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-400 max-w-2xl">
             In-depth reporting on central legislation, Cabinet decisions, defence preparedness, national infrastructure corridors, and judicial directives.
           </p>
 
-          <div className="mt-5 flex flex-wrap gap-1.5">
+          <div className="mt-6 flex flex-wrap gap-5">
             {NATIONAL_TOPICS.map((item) => (
               <button
                 key={item}
                 type="button"
                 onClick={() => setTopic(item)}
-                className={`px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`pb-2.5 -mb-px text-xs sm:text-[13px] transition-colors whitespace-nowrap border-b-2 ${
                   topic === item
-                    ? 'bg-[#00652E] text-white'
-                    : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 hover:bg-[#EAF5E5] dark:hover:bg-neutral-800'
+                    ? 'border-[#00652E] text-[#00652E] dark:border-[#4ade80] dark:text-[#4ade80] font-bold'
+                    : 'border-transparent text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 font-medium'
                 }`}
               >
                 {item}

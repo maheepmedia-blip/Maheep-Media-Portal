@@ -86,7 +86,16 @@ export default defineConfig(({ mode }) => {
           clientsClaim: true,
           cleanupOutdatedCaches: true,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          navigateFallbackDenylist: [/^\/api\//, /^\/sitemap/, /^\/robots\.txt$/, /^\/\.well-known\//],
+          navigateFallbackDenylist: [
+            /^\/api\//,
+            /^\/sitemap/,
+            /^\/robots\.txt$/,
+            /^\/rss\.xml$/,
+            /^\/llms(-full)?\.txt$/,
+            /^\/opensearch\.xml$/,
+            /^\/maheep-indexnow\.txt$/,
+            /^\/\.well-known\//,
+          ],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

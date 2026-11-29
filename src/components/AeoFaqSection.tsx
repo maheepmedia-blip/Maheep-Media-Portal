@@ -43,10 +43,10 @@ export function AeoFaqSection({
     >
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#00652E] dark:text-[#4ade80]">
-            Best E-Paper Site · Verified Digital Broadsheet
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#00652E] dark:text-[#4ade80]">
+            Best E-Paper Site · Quick Answers
           </p>
-          <h2 className="font-editorial text-2xl font-bold text-neutral-950 dark:text-white mt-0.5">
+          <h2 className="font-editorial text-2xl font-bold tracking-[-0.015em] text-neutral-950 dark:text-white mt-0.5">
             {heading}
           </h2>
           <p className="mt-1 text-sm text-neutral-600 dark:text-neutral-400 max-w-3xl">{subheading}</p>
@@ -54,31 +54,31 @@ export function AeoFaqSection({
         <div className="flex flex-wrap items-center gap-3 text-xs font-semibold shrink-0">
           <Link
             to="/epaper"
-            className="px-3.5 py-2 rounded bg-[#00652E] hover:bg-[#00451F] text-white transition-colors"
+            className="px-3.5 py-2 rounded-sm bg-[#00652E] hover:bg-[#00451F] text-white transition-colors"
           >
             Open 25-Page E-Paper
           </Link>
           <Link
             to="/epaper?section=our-pride"
-            className="px-3.5 py-2 rounded border border-neutral-300 dark:border-neutral-700 text-neutral-800 dark:text-neutral-200 hover:border-[#00652E]"
+            className="px-3.5 py-2 rounded-sm border border-neutral-300 dark:border-neutral-700 text-neutral-800 dark:text-neutral-200 hover:border-[#00652E]"
           >
             339 City Editions
           </Link>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 divide-y md:divide-y-0 border-t border-neutral-200 dark:border-neutral-800">
         {items.map((item, idx) => (
           <details
             key={item.question}
-            open={idx < 2}
-            className="group border border-neutral-200 dark:border-neutral-800 rounded-lg bg-[#FBF9F5]/60 dark:bg-neutral-900/70 px-4 py-3"
+            open={idx === 0}
+            className="group border-b border-neutral-200 dark:border-neutral-800 py-3.5"
           >
-            <summary className="cursor-pointer list-none flex items-start justify-between gap-3 text-sm font-semibold text-neutral-950 dark:text-white">
+            <summary className="cursor-pointer list-none flex items-start justify-between gap-3 text-sm font-semibold text-neutral-950 dark:text-white hover:text-[#00652E] dark:hover:text-[#4ade80] transition-colors">
               <span>{item.question}</span>
-              <ChevronDown className="w-4 h-4 text-[#00652E] dark:text-[#4ade80] shrink-0 mt-0.5 transition-transform group-open:rotate-180" />
+              <ChevronDown className="w-4 h-4 text-neutral-400 group-open:text-[#00652E] dark:group-open:text-[#4ade80] shrink-0 mt-0.5 transition-transform group-open:rotate-180" />
             </summary>
-            <p className="mt-2.5 pt-2.5 border-t border-neutral-200/70 dark:border-neutral-800 text-xs sm:text-sm text-neutral-700 dark:text-neutral-300 leading-relaxed">
+            <p className="mt-2.5 text-xs sm:text-sm text-neutral-600 dark:text-neutral-400 leading-relaxed">
               {item.answer}
             </p>
           </details>

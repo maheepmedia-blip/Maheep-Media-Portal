@@ -58,58 +58,72 @@ export function BusinessSportsPage() {
   return (
     <PublicLayout>
       <SeoHead
-        title="Business & Sports — Maheep News Portal | Indian Economy, Markets & Cricket"
-        description="Coverage of Indian economy, markets, banking, startups, personal finance education, cricket, hockey, football, badminton, and tennis."
-        canonicalPath="/business-sports"
+        title="Business & Sports — Maheep News Portal | Economy & Cricket"
+        description="Coverage of Indian economy, markets, banking, startups, personal finance, cricket, hockey, football, badminton, and athletics in English and Hindi."
+        canonicalPath={activeTab === 'sports' ? '/business-sports?tab=sports' : '/business-sports'}
+        ogLocale={language === 'hi' ? 'hi_IN' : 'en_IN'}
+        keywords="india business news, sensex nifty economy, rbi banking news, indian cricket sports news, maheep news portal"
+        breadcrumbs={[
+          { name: 'Home', path: '/' },
+          { name: activeTab === 'sports' ? 'Sports' : 'Business', path: activeTab === 'sports' ? '/business-sports?tab=sports' : '/business-sports' },
+        ]}
       />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-        <div className="pb-6 border-b border-neutral-200 dark:border-neutral-800">
-          <p className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80]">व्यापार और खेल · Business &amp; Sports</p>
-          <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-neutral-950 dark:text-white mt-1">
+        <div className="border-b border-neutral-200 dark:border-neutral-800">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#00652E] dark:text-[#4ade80]">
+            व्यापार और खेल · Business &amp; Sports
+          </p>
+          <h1 className="font-editorial text-3xl sm:text-4xl font-bold tracking-tight text-neutral-950 dark:text-white mt-1">
             Economy, Markets &amp; Indian Sports
           </h1>
 
-          <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
-            <div className="inline-flex rounded-lg bg-neutral-100 dark:bg-neutral-900 p-1">
+          <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
+            <div className="flex items-center gap-6" role="tablist" aria-label="Business or Sports desk">
               <button
                 type="button"
+                role="tab"
+                aria-selected={activeTab === 'business'}
                 onClick={() => switchTab('business')}
-                className={`px-4 py-2 rounded-md text-sm font-semibold transition-colors ${
+                className={`pb-2.5 -mb-px text-sm transition-colors border-b-2 whitespace-nowrap ${
                   activeTab === 'business'
-                    ? 'bg-[#00652E] text-white'
-                    : 'text-neutral-700 dark:text-neutral-300 hover:text-neutral-950'
+                    ? 'border-[#00652E] text-[#00652E] dark:border-[#4ade80] dark:text-[#4ade80] font-bold'
+                    : 'border-transparent text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 font-medium'
                 }`}
               >
                 Business &amp; Economy
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={activeTab === 'sports'}
                 onClick={() => switchTab('sports')}
-                className={`px-4 py-2 rounded-md text-sm font-semibold transition-colors ${
+                className={`pb-2.5 -mb-px text-sm transition-colors border-b-2 whitespace-nowrap ${
                   activeTab === 'sports'
-                    ? 'bg-[#00652E] text-white'
-                    : 'text-neutral-700 dark:text-neutral-300 hover:text-neutral-950'
+                    ? 'border-[#00652E] text-[#00652E] dark:border-[#4ade80] dark:text-[#4ade80] font-bold'
+                    : 'border-transparent text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 font-medium'
                 }`}
               >
                 Sports &amp; Athletics
               </button>
             </div>
 
-            <div className="flex flex-wrap gap-1.5">
-              {topics.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setSubtopic(t)}
-                  className={`px-3 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap ${
-                    subtopic === t
-                      ? 'bg-[#EAF5E5] text-[#00451F] border border-[#00652E]/30 dark:bg-[#00451F] dark:text-white'
-                      : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400'
-                  }`}
-                >
-                  {t}
-                </button>
+            <div className="flex flex-wrap items-center gap-3 pb-2.5">
+              {topics.map((t, idx) => (
+                <span key={t} className="inline-flex items-center gap-3">
+                  {idx > 0 && <span aria-hidden="true" className="text-neutral-300 dark:text-neutral-700 text-xs">·</span>}
+                  <button
+                    type="button"
+                    onClick={() => setSubtopic(t)}
+                    className={`text-xs transition-colors whitespace-nowrap ${
+                      subtopic === t
+                        ? 'text-[#00652E] dark:text-[#4ade80] font-bold underline underline-offset-4'
+                        : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100'
+                    }`}
+                  >
+                    {t}
+                  </button>
+                </span>
               ))}
             </div>
           </div>

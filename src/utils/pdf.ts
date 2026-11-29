@@ -17,11 +17,12 @@ function renderUnicodeTextToImage(
   color: string,
   bgColor = '#ffffff',
 ): { dataUrl: string; heightMm: number } {
-  const pxPerMm = 4;
-  const canvasWidth = Math.floor(widthMm * pxPerMm * 2);
+  const pxPerMm = 3.2;
+  const scale = 1.6;
+  const canvasWidth = Math.floor(widthMm * pxPerMm * scale);
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d')!;
-  const scaledFont = fontSizePx * 2;
+  const scaledFont = fontSizePx * scale;
   ctx.font = `${fontWeight} ${scaledFont}px "Noto Sans Devanagari", "Plus Jakarta Sans", sans-serif`;
 
   const words = text.split(/\s+/);
@@ -55,28 +56,48 @@ function renderUnicodeTextToImage(
     drawCtx.fillText(line, 2, i * lineHeight + 2);
   });
 
-  const heightMm = canvas.height / (pxPerMm * 2);
-  return { dataUrl: canvas.toDataURL('image/png'), heightMm };
+  const heightMm = canvas.height / (pxPerMm * scale);
+  return { dataUrl: canvas.toDataURL('image/jpeg', 0.9), heightMm };
 }
+
+const PDF_LEGACY_CTA_RE =
+  /^(Click "Read Full Publisher Dispatch"|पूरी रिपोर्ट विस्तार से पढ़ने के लिए नीचे|Open the publisher attribution link below|पूरी मूल रिपोर्ट देखने के लिए नीचे दिए गए स्रोत लिंक)/i;
 
 function getParagraphsForPdf(summary: string, content?: string): string[] {
   const cleanSummary = (summary || '').trim();
   const cleanContent = (content || '').trim();
   if (!cleanContent || cleanContent === cleanSummary) {
-    return cleanSummary ? cleanSummary.split(/\n+/).map((p) => p.trim()).filter(Boolean) : [];
+    return cleanSummary
+      ? cleanSummary
+          .split(/\n+/)
+          .map((p) => p.trim())
+          .filter((p) => Boolean(p) && !PDF_LEGACY_CTA_RE.test(p))
+      : [];
   }
   const bodyParas = cleanContent
     .split(/\n+/)
     .map((p) => p.trim())
-    .filter(Boolean);
+    .filter((p) => Boolean(p) && !PDF_LEGACY_CTA_RE.test(p));
   const firstMatches =
     cleanSummary.length > 20 &&
     bodyParas.length > 0 &&
     bodyParas[0].toLowerCase().startsWith(cleanSummary.slice(0, 40).toLowerCase());
-  return firstMatches ? bodyParas : [cleanSummary, ...bodyParas];
+  return firstMatches || !cleanSummary || PDF_LEGACY_CTA_RE.test(cleanSummary)
+    ? bodyParas
+    : [cleanSummary, ...bodyParas];
 }
 
-export function downloadEditionPdf(edition: Edition, ads: Advertisement[] = []): void {
+export interface DownloadEditionPdfOptions {
+  fileName?: string;
+  singlePageNumber?: number;
+  editionTag?: string;
+}
+
+export function downloadEditionPdf(
+  edition: Edition,
+  ads: Advertisement[] = [],
+  options?: DownloadEditionPdfOptions,
+): void {
   let pages: EditionPage[] = [];
   try {
     const parsed = JSON.parse(edition.content_json || '{}');
@@ -85,6 +106,16 @@ export function downloadEditionPdf(edition: Edition, ads: Advertisement[] = []):
     pages = [];
   }
 
+  if (options?.singlePageNumber && options.singlePageNumber >= 1) {
+    const matched = pages.filter((p) => p.pageNumber === options.singlePageNumber);
+    if (matched.length > 0) {
+      pages = matched;
+    }
+  }
+
+  if (pages.length === 0) return;
+
+  const totalStoriesInExport = pages.reduce((sum, p) => sum + (p.articles?.length || 0), 0);
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageWidth = 210;
   const margin = 14;
@@ -102,7 +133,11 @@ export function downloadEditionPdf(edition: Edition, ads: Advertisement[] = []):
     doc.text('MAHEEP E-PAPER', margin, 10.5);
     doc.setTextColor(55, 65, 81);
     doc.setFont('helvetica', 'normal');
-    doc.text(`|  ${edition.edition_date}  |  IST FREE EDITION`, margin + 26, 10.5);
+    doc.text(
+      `|  ${edition.edition_date}  |  ${options?.editionTag || 'IST FREE EDITION'}`,
+      margin + 26,
+      10.5,
+    );
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(223, 37, 37);
     doc.text('maheep-media-news.onrender.com', pageWidth - margin, 10.5, { align: 'right' });
@@ -121,7 +156,11 @@ export function downloadEditionPdf(edition: Edition, ads: Advertisement[] = []):
     doc.text('MAHEEP NEWS', margin + 4, 21);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.2);
-    doc.text('Sach Ke Saath, Janata Ke Vishwas Ke Saath · 25 Pages · 375 Stories', margin + 4, 25);
+    doc.text(
+      `Sach Ke Saath, Janata Ke Vishwas Ke Saath · ${pages.length} ${pages.length === 1 ? 'Page' : 'Pages'} · ${totalStoriesInExport} Stories`,
+      margin + 4,
+      25,
+    );
 
     doc.setTextColor(17, 24, 39);
     doc.setFont('helvetica', 'bold');
@@ -138,7 +177,7 @@ export function downloadEditionPdf(edition: Edition, ads: Advertisement[] = []):
     doc.setTextColor(223, 37, 37);
     if (hasNonLatin(label)) {
       const img = renderUnicodeTextToImage(label, contentWidth - 60, 11.5, '700', '#DF2525');
-      doc.addImage(img.dataUrl, 'PNG', margin, y - 3, contentWidth - 60, img.heightMm);
+      doc.addImage(img.dataUrl, 'JPEG', margin, y - 3, contentWidth - 60, img.heightMm);
       y += Math.max(5, img.heightMm + 1);
     } else {
       doc.setFont('helvetica', 'bold');
@@ -192,7 +231,7 @@ export function downloadEditionPdf(edition: Edition, ads: Advertisement[] = []):
 
     if (hasNonLatin(titleText)) {
       const tImg = renderUnicodeTextToImage(titleText, textWidth, 11, '700', '#111827', '#EAF5E5');
-      doc.addImage(tImg.dataUrl, 'PNG', margin + 4, boxY + 6, textWidth, Math.min(7, tImg.heightMm));
+      doc.addImage(tImg.dataUrl, 'JPEG', margin + 4, boxY + 6, textWidth, Math.min(7, tImg.heightMm));
     } else {
       doc.setFont('times', 'bold');
       doc.setFontSize(11);
@@ -203,7 +242,7 @@ export function downloadEditionPdf(edition: Edition, ads: Advertisement[] = []):
     if (descText) {
       if (hasNonLatin(descText)) {
         const dImg = renderUnicodeTextToImage(descText, textWidth, 9, '400', '#374151', '#EAF5E5');
-        doc.addImage(dImg.dataUrl, 'PNG', margin + 4, boxY + 13, textWidth, Math.min(6, dImg.heightMm));
+        doc.addImage(dImg.dataUrl, 'JPEG', margin + 4, boxY + 13, textWidth, Math.min(6, dImg.heightMm));
       } else {
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(8.5);
@@ -234,17 +273,23 @@ export function downloadEditionPdf(edition: Edition, ads: Advertisement[] = []):
         y = drawPageChrome(page.sectionTitle, true);
       }
 
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(8);
-      doc.setTextColor(0, 101, 46);
       const kicker = `${art.category_name || 'News'}${art.state_name ? ` · ${art.state_name}` : ''}${art.subtopic ? ` · ${art.subtopic}` : ''} · ${art.source_name || 'Maheep Desk'}`;
-      doc.text(kicker, margin, y);
-      y += 4.2;
+      if (hasNonLatin(kicker)) {
+        const kImg = renderUnicodeTextToImage(kicker, contentWidth, 8.5, '700', '#00652E');
+        doc.addImage(kImg.dataUrl, 'JPEG', margin, y - 2, contentWidth, Math.min(5, kImg.heightMm));
+        y += Math.max(4, kImg.heightMm + 0.5);
+      } else {
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8);
+        doc.setTextColor(0, 101, 46);
+        doc.text(kicker, margin, y);
+        y += 4.2;
+      }
 
       if (hasNonLatin(art.title)) {
         const titleImg = renderUnicodeTextToImage(art.title, contentWidth, 13.5, '700', '#111827');
         if (y + titleImg.heightMm > 272) y = drawPageChrome(page.sectionTitle, true);
-        doc.addImage(titleImg.dataUrl, 'PNG', margin, y - 2, contentWidth, titleImg.heightMm);
+        doc.addImage(titleImg.dataUrl, 'JPEG', margin, y - 2, contentWidth, titleImg.heightMm);
         y += titleImg.heightMm + 2;
       } else {
         doc.setFont('times', 'bold');
@@ -263,7 +308,7 @@ export function downloadEditionPdf(edition: Edition, ads: Advertisement[] = []):
           if (y + pImg.heightMm > 274) {
             y = drawPageChrome(page.sectionTitle, true);
           }
-          doc.addImage(pImg.dataUrl, 'PNG', margin, y - 1.5, contentWidth, pImg.heightMm);
+          doc.addImage(pImg.dataUrl, 'JPEG', margin, y - 1.5, contentWidth, pImg.heightMm);
           y += pImg.heightMm + 1.5;
         } else {
           doc.setFont('helvetica', 'normal');
@@ -285,15 +330,18 @@ export function downloadEditionPdf(edition: Edition, ads: Advertisement[] = []):
       }
 
       if (y > 274) y = drawPageChrome(page.sectionTitle, true);
-      doc.setFont('helvetica', 'italic');
-      doc.setFontSize(8);
-      doc.setTextColor(107, 114, 128);
-      doc.text(
-        `By ${art.author || 'Editorial Desk'}${art.source_url ? ` · Source: ${art.source_name}` : ''}`,
-        margin,
-        y,
-      );
-      y += 4;
+      const bylineText = `By ${art.author || 'Editorial Desk'}${art.source_name ? ` · Source: ${art.source_name}` : ''}`;
+      if (hasNonLatin(bylineText)) {
+        const bImg = renderUnicodeTextToImage(bylineText, contentWidth, 8, '400', '#6B7280');
+        doc.addImage(bImg.dataUrl, 'JPEG', margin, y - 1.5, contentWidth, Math.min(4.5, bImg.heightMm));
+        y += Math.max(4, bImg.heightMm + 0.5);
+      } else {
+        doc.setFont('helvetica', 'italic');
+        doc.setFontSize(8);
+        doc.setTextColor(107, 114, 128);
+        doc.text(bylineText, margin, y);
+        y += 4;
+      }
 
       doc.setDrawColor(229, 231, 235);
       doc.setLineWidth(0.2);
@@ -306,5 +354,10 @@ export function downloadEditionPdf(edition: Edition, ads: Advertisement[] = []):
     }
   });
 
-  doc.save(`maheep-news-edition-${edition.edition_date}.pdf`);
+  const safeName = (options?.fileName || `maheep-epaper-${edition.edition_date}`)
+    .toLowerCase()
+    .replace(/[^a-z0-9-_]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+  doc.save(`${safeName || 'maheep-epaper'}.pdf`);
 }

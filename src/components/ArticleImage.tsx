@@ -21,7 +21,7 @@ export function ArticleImage({
   category,
   sourceName,
   imageRights,
-  showAuthenticBadge = true,
+  showAuthenticBadge = false,
   className = 'w-full h-full object-cover',
 }: ArticleImageProps) {
   const [failed, setFailed] = useState(false);

@@ -276,7 +276,7 @@ export async function buildLocalizedEditionRow<
           articles: (await translateNewsItems(
             localizedPages[i].articles as unknown as TranslatableNewsItem[],
             lang,
-            { translateBody: false, maxLive: 15 },
+            { translateBody: true, maxLive: 15 },
           )) as unknown as EditionArticleData[],
         };
       }
@@ -290,7 +290,7 @@ export async function buildLocalizedEditionRow<
         articles: (await translateNewsItems(
           localizedPages[targetIdx].articles as unknown as TranslatableNewsItem[],
           lang,
-          { translateBody: false, maxLive: 15 },
+          { translateBody: true, maxLive: 15 },
         )) as unknown as EditionArticleData[],
       };
     }
@@ -337,7 +337,7 @@ export async function translateSingleEditionPage(
   const translatedArticles = (await translateNewsItems(
     (targetPage.articles || []) as unknown as TranslatableNewsItem[],
     lang,
-    { translateBody: false, maxLive: 15 },
+    { translateBody: true, maxLive: 15 },
   )) as unknown as EditionArticleData[];
 
   return {
@@ -402,6 +402,9 @@ function getEditionActiveAds(): ActiveAdRow[] {
     .all(todayIst, todayIst) as ActiveAdRow[];
 }
 
+const LEGACY_CLICK_CTA_RE =
+  /^(Click "Read Full Publisher Dispatch"|पूरी रिपोर्ट विस्तार से पढ़ने के लिए नीचे|Open the publisher attribution link below|पूरी मूल रिपोर्ट देखने के लिए नीचे दिए गए स्रोत लिंक)/i;
+
 function splitDetailedParagraphs(summary: string, content?: string): { standfirst: string; bodyParagraphs: string[] } {
   const cleanSummary = (summary || '').trim();
   const cleanContent = (content || '').trim();
@@ -409,14 +412,17 @@ function splitDetailedParagraphs(summary: string, content?: string): { standfirs
     return {
       standfirst: '',
       bodyParagraphs: cleanSummary
-        ? cleanSummary.split(/\n+/).map((p) => p.trim()).filter(Boolean)
+        ? cleanSummary
+            .split(/\n+/)
+            .map((p) => p.trim())
+            .filter((p) => Boolean(p) && !LEGACY_CLICK_CTA_RE.test(p))
         : [],
     };
   }
   const paragraphs = cleanContent
     .split(/\n+/)
     .map((p) => p.trim())
-    .filter(Boolean);
+    .filter((p) => Boolean(p) && !LEGACY_CLICK_CTA_RE.test(p));
   const firstStartsSame =
     cleanSummary.length > 20 &&
     paragraphs.length > 0 &&
@@ -537,8 +543,7 @@ export function renderEditionPrintableHtml(edition: {
               )
               .join('')}
             <div class="byline">
-              <span>By ${escapeHtml(art.author || 'Editorial Desk')}</span>
-              ${art.source_url ? ` · <a href="${escapeHtml(art.source_url)}" target="_blank" rel="noopener noreferrer">Source Dispatch</a>` : ''}
+              <span>By ${escapeHtml(art.author || 'Editorial Desk')}${art.source_name ? ` · ${escapeHtml(art.source_name)}` : ''}</span>
             </div>
           </article>
         `;

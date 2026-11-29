@@ -9,7 +9,7 @@ import {
   titleSimilarity,
   validateExternalFeedUrl,
 } from './rss.ts';
-import { translateNewsItems } from './translator.ts';
+import { applyCachedTranslationsSync, translateNewsItems } from './translator.ts';
 
 export type WireScopeType = 'city' | 'state' | 'country';
 
@@ -136,7 +136,7 @@ const SYNC_TTL_MS = 25 * 60_000;
 const TARGET_MAX_DISPATCHES = 375;
 const inflightSyncs = new Map<string, Promise<{ fetched: number; total: number }>>();
 
-const CITY_SLUG_ALIASES: Record<string, string> = {
+export const CITY_SLUG_ALIASES: Record<string, string> = {
   mysuru: 'mysore',
   bangalore: 'bengaluru',
   bombay: 'mumbai',
@@ -348,6 +348,17 @@ function makeGoogleNewsSearchUrl(
   return `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=en-IN&gl=${encodeURIComponent(gl)}&ceid=${encodeURIComponent(ceid)}`;
 }
 
+const WIRE_CLICK_CTA_RE =
+  /^(Click "Read Full Publisher Dispatch"|पूरी रिपोर्ट विस्तार से पढ़ने के लिए नीचे|Open the publisher attribution link below|पूरी मूल रिपोर्ट देखने के लिए नीचे दिए गए स्रोत लिंक)/i;
+
+function stripWireBoilerplate(body: string): string {
+  return (body || '')
+    .split(/\n+/)
+    .map((p) => p.trim())
+    .filter((p) => Boolean(p) && !WIRE_CLICK_CTA_RE.test(p))
+    .join('\n\n');
+}
+
 function buildDetailedFallbackBody(params: {
   title: string;
   summary: string;
@@ -359,14 +370,10 @@ function buildDetailedFallbackBody(params: {
   const cleanSummary = (params.summary || params.title).trim();
   const lines: string[] = [cleanSummary];
   if (params.targetLang === 'hi') {
-    lines.push(`${params.beatLabel} — स्रोत: ${params.sourceName || 'सत्यापित न्यूज़ वायर'} (${params.scopeLabel})।`);
-    lines.push('पूरी रिपोर्ट विस्तार से पढ़ने के लिए नीचे "Read Full Publisher Dispatch" पर क्लिक करें।');
+    lines.push(`${params.beatLabel} — ${params.scopeLabel} के लिए ${params.sourceName || 'सत्यापित न्यूज़ वायर'} द्वारा रिपोर्ट।`);
   } else {
     lines.push(
-      `${params.beatLabel} — Reported by ${params.sourceName || 'Verified Wire'} for ${params.scopeLabel}.`,
-    );
-    lines.push(
-      `Click "Read Full Publisher Dispatch" below to load the full source report or expand complete article paragraphs from the original publisher.`,
+      `${params.beatLabel} — Verified dispatch for ${params.scopeLabel} reported via ${params.sourceName || 'Verified Wire'}.`,
     );
   }
   return lines.join('\n\n');
@@ -669,23 +676,21 @@ const CITY_TEXT_ALIASES: Record<string, string[]> = {
   thiruvananthapuram: ['thiruvananthapuram', 'trivandrum'],
 };
 
-export async function getPagedScopeWire(params: {
-  scopeType: WireScopeType;
-  scopeSlug: string;
-  page?: number;
-  pageSize?: number;
-  beat?: string;
-  q?: string;
-  date?: string;
-  lang?: 'all' | 'en' | 'hi';
-  forceRefresh?: boolean;
-}) {
-  const meta = resolveScopeMeta(params.scopeType, params.scopeSlug);
-  if (!meta) return null;
+const BEAT_TITLE_MAP: Record<string, { en: string; hi: string }> = {
+  all: { en: 'Complete E-Paper', hi: 'संपूर्ण ई-पेपर' },
+  top: { en: 'Top Stories', hi: 'प्रमुख समाचार' },
+  governance: { en: 'Governance & Civic', hi: 'शासन एवं नागरिक सेवाएं' },
+  economy: { en: 'Economy & Jobs', hi: 'अर्थव्यवस्था एवं रोजगार' },
+  society: { en: 'Health & Education', hi: 'स्वास्थ्य एवं शिक्षा' },
+  law: { en: 'Law & Diplomacy', hi: 'कानून एवं कूटनीति' },
+  culture: { en: 'Culture & Sports', hi: 'संस्कृति एवं खेल' },
+  regional: { en: 'Archive & Regional', hi: 'क्षेत्रीय एवं संग्रह' },
+};
 
-  const langFilter: 'all' | 'en' | 'hi' =
-    params.lang === 'hi' || params.lang === 'en' ? params.lang : 'all';
-  // Canonical 375-story set always keeps identical dispatches regardless of selected display language
+async function assembleCanonicalScopePool(
+  meta: ResolvedScopeMeta,
+  forceRefresh = false,
+) {
   const syncLang: 'en' | 'hi' = 'en';
 
   const currentCached = (
@@ -695,8 +700,8 @@ export async function getPagedScopeWire(params: {
   ).c;
 
   let syncResult = { fetched: 0, total: currentCached };
-  if (params.forceRefresh || currentCached < 150) {
-    syncResult = await syncScope300Wire(meta.scopeType, meta.scopeSlug, Boolean(params.forceRefresh), syncLang);
+  if (forceRefresh || currentCached < 150) {
+    syncResult = await syncScope300Wire(meta.scopeType, meta.scopeSlug, Boolean(forceRefresh), syncLang);
   }
 
   type TieredWireItem = WireDispatchItem & { _tier: number };
@@ -712,7 +717,11 @@ export async function getPagedScopeWire(params: {
     if (item.source_url && seenUrls.has(item.source_url)) return;
     seenTitles.add(normKey);
     if (item.source_url) seenUrls.add(item.source_url);
-    merged.push({ ...item, _tier: tier });
+    merged.push({
+      ...item,
+      detailed_body: stripWireBoilerplate(item.detailed_body || item.summary || title),
+      _tier: tier,
+    });
   };
 
   // 1. Primary scope-specific wire dispatches (real Google News / local RSS dispatches for THIS city/state/country)
@@ -742,7 +751,7 @@ export async function getPagedScopeWire(params: {
     pushUnique(w, tier);
   }
 
-  // 2. Scope-matched curated DB articles (live articles mentioning city in headline share Tier 0; synthetic seeded rows stay Tier 2-3 reserve)
+  // 2. Scope-matched curated DB articles
   const mapCuratedRow = (r: Record<string, unknown>, fallbackBeat = 'top'): WireDispatchItem => {
     const title = String(r.title || '').trim();
     const catSlug = String(r.category_slug || '');
@@ -765,7 +774,7 @@ export async function getPagedScopeWire(params: {
       beat: mappedBeat,
       title,
       summary: String(r.summary || title),
-      detailed_body: String(r.content || r.summary || title),
+      detailed_body: stripWireBoilerplate(String(r.content || r.summary || title)),
       image_url: String(r.image_url || ''),
       image_rights: String(r.image_rights || ''),
       source_name: String(r.source_name || 'Maheep Desk'),
@@ -815,7 +824,6 @@ export async function getPagedScopeWire(params: {
       pushUnique(mapCuratedRow(r, tier === 0 ? 'top' : 'regional'), tier);
     }
 
-    // 2b. If a smaller town has fewer than 375 local items, pull parent State dispatches (Tier 2) & sibling cities (Tier 2), rotated per city slug
     if (merged.length < TARGET_MAX_DISPATCHES && meta.stateId) {
       const stateRow = db
         .prepare('SELECT slug FROM states WHERE id = ?')
@@ -974,8 +982,7 @@ export async function getPagedScopeWire(params: {
     }
   }
 
-  // 3. Final hashed reserve supplement (Tier 3) ONLY if local/regional/country dispatches < 375
-  // Rotated deterministically by scopeSlug hash so fallback reserve pages vary by city/state/country and NEVER override Tier 0-2 leads.
+  // 3. Final hashed reserve supplement (Tier 3)
   if (merged.length < TARGET_MAX_DISPATCHES) {
     const archiveFallback = db
       .prepare(`
@@ -1005,7 +1012,6 @@ export async function getPagedScopeWire(params: {
     }
   }
 
-  // Strict tier-first ordering: local/scope dispatches ALWAYS precede regional/fallback reserve stories
   merged.sort((a, b) => {
     if (a._tier !== b._tier) return a._tier - b._tier;
     return a.published_at < b.published_at ? 1 : -1;
@@ -1037,11 +1043,23 @@ export async function getPagedScopeWire(params: {
     }
   }
 
+  const availableDates = Array.from(dateMap.entries())
+    .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+    .slice(0, 30)
+    .map(([date, count]) => ({ date, count }));
+
+  return { capped, beatCounts, availableDates, syncResult };
+}
+
+function filterCanonicalPool(
+  capped: WireDispatchItem[],
+  params: { beat?: string; q?: string; date?: string },
+): WireDispatchItem[] {
   const beatFilter = (params.beat || 'all').trim().toLowerCase();
   const qFilter = (params.q || '').trim().toLowerCase();
   const dateFilter = /^\d{4}-\d{2}-\d{2}$/.test(params.date || '') ? String(params.date) : '';
 
-  const filtered = capped.filter((item) => {
+  return capped.filter((item) => {
     if (beatFilter !== 'all' && item.beat !== beatFilter) return false;
     if (qFilter) {
       const hay = `${item.title} ${item.summary} ${item.source_name} ${item.scope_label}`.toLowerCase();
@@ -1059,7 +1077,47 @@ export async function getPagedScopeWire(params: {
     }
     return true;
   });
+}
 
+function localizeScopeMeta(meta: ResolvedScopeMeta, langFilter: 'all' | 'en' | 'hi'): ResolvedScopeMeta {
+  if (langFilter === 'hi' && meta.hiLabel) {
+    return {
+      ...meta,
+      label: meta.hiLabel,
+      sublabel:
+        meta.scopeType === 'city'
+          ? `${meta.stateName || ''} · शहर संस्करण`
+          : meta.scopeType === 'state'
+            ? `${meta.capital ? `राजधानी: ${meta.capital} · ` : ''}राज्य संस्करण`
+            : `${meta.region || 'विश्व'} · राजधानी: ${meta.capital || ''}`,
+    };
+  }
+  return meta;
+}
+
+export async function getPagedScopeWire(params: {
+  scopeType: WireScopeType;
+  scopeSlug: string;
+  page?: number;
+  pageSize?: number;
+  beat?: string;
+  q?: string;
+  date?: string;
+  lang?: 'all' | 'en' | 'hi';
+  forceRefresh?: boolean;
+}) {
+  const meta = resolveScopeMeta(params.scopeType, params.scopeSlug);
+  if (!meta) return null;
+
+  const langFilter: 'all' | 'en' | 'hi' =
+    params.lang === 'hi' || params.lang === 'en' ? params.lang : 'all';
+
+  const { capped, beatCounts, availableDates, syncResult } = await assembleCanonicalScopePool(
+    meta,
+    Boolean(params.forceRefresh),
+  );
+
+  const filtered = filterCanonicalPool(capped, params);
   const pageSize = Math.min(40, Math.max(10, Number(params.pageSize) || 15));
   const totalFiltered = filtered.length;
   const totalPages = Math.max(1, Math.ceil(totalFiltered / pageSize));
@@ -1067,30 +1125,18 @@ export async function getPagedScopeWire(params: {
   const startIdx = (page - 1) * pageSize;
   const rawDispatches = filtered.slice(startIdx, startIdx + pageSize);
 
-  // Translate ONLY the current page's 15 stories into the requested language so news stories stay identical
-  const dispatches =
+  // Translate ONLY the current page's 15 stories (including full detailed body) so stories stay identical across languages
+  const translated =
     langFilter === 'hi' || langFilter === 'en'
-      ? await translateNewsItems(rawDispatches, langFilter, { translateBody: false, maxLive: 20 })
+      ? await translateNewsItems(rawDispatches, langFilter, { translateBody: true, maxLive: 15 })
       : rawDispatches;
 
-  const localizedScope =
-    langFilter === 'hi' && meta.hiLabel
-      ? {
-          ...meta,
-          label: meta.hiLabel,
-          sublabel:
-            meta.scopeType === 'city'
-              ? `${meta.stateName || ''} · शहर संस्करण`
-              : meta.scopeType === 'state'
-                ? `${meta.capital ? `राजधानी: ${meta.capital} · ` : ''}राज्य संस्करण`
-                : `${meta.region || 'विश्व'} · राजधानी: ${meta.capital || ''}`,
-        }
-      : meta;
+  const dispatches = translated.map((d) => ({
+    ...d,
+    detailed_body: stripWireBoilerplate(d.detailed_body || d.summary || d.title),
+  }));
 
-  const availableDates = Array.from(dateMap.entries())
-    .sort((a, b) => (a[0] < b[0] ? 1 : -1))
-    .slice(0, 30)
-    .map(([date, count]) => ({ date, count }));
+  const localizedScope = localizeScopeMeta(meta, langFilter);
 
   const syncRow = db
     .prepare('SELECT last_synced_at FROM wire_sync_log WHERE scope_key = ?')
@@ -1110,6 +1156,141 @@ export async function getPagedScopeWire(params: {
     syncStatus: {
       lastSyncedAt: syncRow?.last_synced_at || new Date().toISOString(),
       fetchedNow: syncResult.fetched,
+    },
+  };
+}
+
+export async function exportScopeWireEdition(params: {
+  scopeType: WireScopeType;
+  scopeSlug: string;
+  beat?: string;
+  q?: string;
+  date?: string;
+  lang?: 'all' | 'en' | 'hi';
+  page?: number;
+  pageSize?: number;
+}) {
+  const meta = resolveScopeMeta(params.scopeType, params.scopeSlug);
+  if (!meta) return null;
+
+  const langFilter: 'all' | 'en' | 'hi' =
+    params.lang === 'hi' || params.lang === 'en' ? params.lang : 'all';
+
+  const { capped, availableDates } = await assembleCanonicalScopePool(meta, false);
+  const filtered = filterCanonicalPool(capped, params);
+  const pageSize = Math.min(40, Math.max(10, Number(params.pageSize) || 15));
+
+  const beatKey = (params.beat || 'all').trim().toLowerCase();
+  const beatSpec = BEAT_TITLE_MAP[beatKey] || BEAT_TITLE_MAP.all;
+  const localizedScope = localizeScopeMeta(meta, langFilter);
+  const categoryLabel = langFilter === 'hi' ? beatSpec.hi : beatSpec.en;
+
+  const editionDate =
+    (/^\d{4}-\d{2}-\d{2}$/.test(params.date || '') ? String(params.date) : '') ||
+    availableDates[0]?.date ||
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+
+  // Apply cached translations synchronously across all matching items, and live-translate Page 1 (up to 15 stories) if missing
+  let localizedItems =
+    langFilter === 'hi' || langFilter === 'en'
+      ? applyCachedTranslationsSync(filtered, langFilter)
+      : filtered;
+
+  if ((langFilter === 'hi' || langFilter === 'en') && localizedItems.length > 0) {
+    const firstSlice = await translateNewsItems(localizedItems.slice(0, pageSize), langFilter, {
+      translateBody: true,
+      maxLive: 15,
+    });
+    localizedItems = [...firstSlice, ...localizedItems.slice(pageSize)];
+  }
+
+  let pages = [] as Array<{
+    pageNumber: number;
+    sectionTitle: string;
+    subtitle: string;
+    articles: Array<{
+      id: string;
+      title: string;
+      slug: string;
+      summary: string;
+      content: string;
+      source_name: string;
+      source_url: string;
+      author: string;
+      category_name: string;
+      state_name?: string;
+      city_name?: string;
+      subtopic?: string;
+      image_url?: string;
+      image_rights?: string;
+      published_at?: string;
+    }>;
+  }>;
+
+  const totalPages = Math.max(1, Math.ceil(localizedItems.length / pageSize));
+  for (let i = 0; i < totalPages; i += 1) {
+    const slice = localizedItems.slice(i * pageSize, (i + 1) * pageSize);
+    if (slice.length === 0) continue;
+    pages.push({
+      pageNumber: i + 1,
+      sectionTitle: `${localizedScope.label} · ${categoryLabel}`,
+      subtitle: `${localizedScope.sublabel} · ${editionDate}`,
+      articles: slice.map((item) => ({
+        id: item.id,
+        title: item.title,
+        slug: item.slug || '',
+        summary: item.summary,
+        content: stripWireBoilerplate(item.detailed_body || item.summary || item.title),
+        source_name: item.source_name || 'Maheep Wire',
+        source_url: item.source_url || '',
+        author: item.author || item.source_name || 'Editorial Desk',
+        category_name: categoryLabel,
+        state_name: localizedScope.scopeType === 'state' ? localizedScope.label : localizedScope.stateName,
+        city_name: localizedScope.scopeType === 'city' ? localizedScope.label : undefined,
+        subtopic: item.scope_label,
+        image_url: item.image_url,
+        image_rights: item.image_rights,
+        published_at: item.published_at,
+      })),
+    });
+  }
+
+  if (params.page && Number.isFinite(params.page) && params.page >= 1) {
+    const targetPage = pages.find((p) => p.pageNumber === params.page);
+    if (targetPage) {
+      pages = [targetPage];
+    }
+  }
+
+  const title =
+    langFilter === 'hi'
+      ? `महीप ई-पेपर — ${localizedScope.label} (${categoryLabel}) — ${editionDate}`
+      : `Maheep E-Paper — ${localizedScope.label} (${categoryLabel}) — ${editionDate}`;
+
+  const editionId = `wire-${meta.scopeType}-${meta.scopeSlug}-${beatKey}-${editionDate}`;
+  const coverImage =
+    localizedItems.find((i) => Boolean(i.image_url))?.image_url ||
+    '/src/assets/images/hero_parliament_india_1795494842593.jpg';
+
+  return {
+    edition: {
+      id: editionId,
+      edition_date: editionDate,
+      title,
+      pdf_url: `/api/epaper/wire300/export?scope=${encodeURIComponent(meta.scopeType)}&slug=${encodeURIComponent(meta.scopeSlug)}&beat=${encodeURIComponent(beatKey)}&date=${encodeURIComponent(editionDate)}&lang=${encodeURIComponent(langFilter)}&format=html`,
+      cover_image: coverImage,
+      page_count: pages.length,
+      article_count: pages.reduce((acc, p) => acc + p.articles.length, 0),
+      status: 'published',
+      content_json: JSON.stringify({ pages }),
+      created_at: new Date().toISOString(),
+    },
+    meta: {
+      scopeLabel: localizedScope.label,
+      categoryLabel,
+      dateLabel: editionDate,
+      totalStories: pages.reduce((acc, p) => acc + p.articles.length, 0),
+      totalPages: pages.length,
     },
   };
 }

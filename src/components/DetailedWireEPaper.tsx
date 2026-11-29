@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Download,
   ExternalLink,
   FileText,
   Globe2,
@@ -18,21 +19,19 @@ import {
   SlidersHorizontal,
   Square,
   Volume2,
-  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Link } from 'react-router-dom';
 import type { CountryDirectoryItem } from '../../shared/countries.ts';
 import { usePortal } from '../context/PortalContext.tsx';
-import type { Advertisement, CityItem, StateItem } from '../types/news.ts';
+import type { Advertisement, CityItem, Edition, StateItem } from '../types/news.ts';
 import { formatIndiaDateTime } from '../utils/date.ts';
+import { downloadEditionPdf } from '../utils/pdf.ts';
 import { speakNewspaperText, stopNewspaperSpeech } from '../utils/speech.ts';
+import { trackGrowthEvent } from '../utils/utm.ts';
 import { ArticleImage } from './ArticleImage.tsx';
 import { type MastheadDeskTarget, NewspaperMasthead } from './NewspaperMasthead.tsx';
-import { VerifiedAuthenticBadge } from './VerifiedAuthenticBadge.tsx';
 
 type PaperTheme = 'light' | 'sepia' | 'dark';
 type ReaderViewMode = 'broadsheet' | 'article';
@@ -82,19 +81,8 @@ interface Wire300Response {
   dispatches: WireDispatchItem[];
 }
 
-interface DetailedReportData {
-  id: string;
-  title: string;
-  summary: string;
-  paragraphs: string[];
-  imageUrl: string;
-  imageRights: string;
-  sourceName: string;
-  sourceUrl: string;
-  author: string;
-  publishedAt: string;
-  scopeLabel: string;
-}
+const LEGACY_WIRE_CTA_RE =
+  /^(Click "Read Full Publisher Dispatch"|पूरी रिपोर्ट विस्तार से पढ़ने के लिए नीचे|Open the publisher attribution link below|पूरी मूल रिपोर्ट देखने के लिए नीचे दिए गए स्रोत लिंक)/i;
 
 interface DetailedWireEPaperProps {
   deskMode: WireDeskMode;
@@ -230,10 +218,7 @@ export function DetailedWireEPaper({
     temperature: number;
     condition: string;
   } | null>(null);
-
-  // Detailed Report Modal
-  const [modalDetail, setModalDetail] = useState<DetailedReportData | null>(null);
-  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -410,48 +395,65 @@ export function DetailedWireEPaper({
     };
   }, []);
 
-  const openDetailedReport = async (item: WireDispatchItem) => {
-    setLoadingDetail(true);
-    setModalDetail({
-      id: item.id,
-      title: item.title,
-      summary: item.summary,
-      paragraphs: (item.detailed_body || item.summary || item.title)
-        .split(/\n+/)
-        .map((p) => p.trim())
-        .filter(Boolean),
-      imageUrl: item.image_url,
-      imageRights: item.image_rights,
-      sourceName: item.source_name,
-      sourceUrl: item.source_url,
-      author: item.author,
-      publishedAt: item.published_at,
-      scopeLabel: item.scope_label,
-    });
+  const downloadSelectedEpaper = async (opts?: {
+    key?: string;
+    scopeTypeOverride?: 'city' | 'state' | 'country';
+    scopeSlugOverride?: string;
+    beatOverride?: string;
+    dateOverride?: string;
+    singlePage?: number;
+  }) => {
+    const useType = opts?.scopeTypeOverride || scopeType;
+    const useSlug = opts?.scopeSlugOverride || scopeSlug;
+    const useBeat = opts?.beatOverride ?? beat;
+    const useDate = opts?.dateOverride !== undefined ? opts.dateOverride : dateFilter;
+    const busyKey = opts?.key || 'toolbar';
+    if (!useSlug || downloadingKey) return;
+
+    setDownloadingKey(busyKey);
+    setError('');
     try {
-      const res = await fetch(
-        `/api/epaper/wire300/detail?id=${encodeURIComponent(item.id)}&lang=${encodeURIComponent(language)}`,
-        { cache: 'no-store' },
-      );
-      if (res.ok) {
-        const json = await res.json();
-        if (json.detail) setModalDetail(json.detail);
+      const qs = new URLSearchParams({
+        scope: useType,
+        slug: useSlug,
+        beat: useBeat,
+        lang: language,
+      });
+      if (debouncedQuery) qs.set('q', debouncedQuery);
+      if (useDate) qs.set('date', useDate);
+      if (opts?.singlePage && opts.singlePage >= 1) qs.set('page', String(opts.singlePage));
+
+      const res = await fetch(`/api/epaper/wire300/export?${qs.toString()}`, { cache: 'no-store' });
+      const json = (await res.json()) as {
+        edition?: Edition;
+        meta?: { scopeLabel?: string; categoryLabel?: string; dateLabel?: string };
+        error?: string;
+      };
+      if (!res.ok || !json.edition) {
+        throw new Error(json.error || 'Unable to generate E-Paper download');
       }
-    } catch {
-      // Keep preview detail
+
+      const datePart = useDate || json.meta?.dateLabel || json.edition.edition_date;
+      const pagePart = opts?.singlePage ? `-p${opts.singlePage}` : '';
+      const fileName = `maheep-epaper-${useType}-${useSlug}-${useBeat}-${datePart}${pagePart}`;
+      const editionTag = `${useSlug.toUpperCase()} · ${useBeat.toUpperCase()}${opts?.singlePage ? ` · P.${opts.singlePage}` : ''}`;
+
+      trackGrowthEvent('epaper_pdf_download', {
+        path: '/epaper',
+        cta_variant: `wire_${useType}_${useBeat}`,
+        language,
+      });
+
+      downloadEditionPdf(json.edition, broadsheetAd ? [broadsheetAd] : [], {
+        fileName,
+        editionTag,
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to download selected E-Paper.');
     } finally {
-      setLoadingDetail(false);
+      setDownloadingKey(null);
     }
   };
-
-  useEffect(() => {
-    if (!modalDetail) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setModalDetail(null);
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [modalDetail]);
 
   const stateFilterOptions = useMemo(() => {
     const set = new Set<string>();
@@ -638,17 +640,37 @@ export function DetailedWireEPaper({
                 </h2>
 
                 {deskMode === 'beacon' && (
-                  <button
-                    type="button"
-                    onClick={() => selectScope('country', 'india')}
-                    className={`w-full text-left px-3 py-2 rounded-md text-xs font-semibold border transition-colors ${
-                      scopeType === 'country' && scopeSlug === 'india'
-                        ? 'bg-[#00652E] text-white border-[#00652E]'
-                        : 'bg-[#EAF5E5]/60 dark:bg-[#00451F]/30 text-[#00652E] dark:text-[#4ade80] border-[#00652E]/30 hover:bg-[#00652E] hover:text-white'
-                    }`}
-                  >
-                    India · National Edition
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => selectScope('country', 'india')}
+                      className={`flex-1 text-left px-3 py-2 rounded-md text-xs font-semibold border transition-colors ${
+                        scopeType === 'country' && scopeSlug === 'india'
+                          ? 'bg-[#00652E] text-white border-[#00652E]'
+                          : 'bg-[#EAF5E5]/60 dark:bg-[#00451F]/30 text-[#00652E] dark:text-[#4ade80] border-[#00652E]/30 hover:bg-[#00652E] hover:text-white'
+                      }`}
+                    >
+                      India · National Edition
+                    </button>
+                    <button
+                      type="button"
+                      disabled={Boolean(downloadingKey)}
+                      onClick={() =>
+                        void downloadSelectedEpaper({
+                          key: 'loc-india',
+                          scopeTypeOverride: 'country',
+                          scopeSlugOverride: 'india',
+                          beatOverride: 'all',
+                          dateOverride: '',
+                        })
+                      }
+                      title="Download India National E-Paper"
+                      aria-label="Download India National E-Paper"
+                      className="p-2 rounded-md border border-neutral-300 dark:border-neutral-700 hover:border-[#00652E] text-[#00652E] dark:text-[#4ade80] disabled:opacity-50"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 )}
 
                 <div className="relative">
@@ -704,22 +726,42 @@ export function DetailedWireEPaper({
                   {deskMode === 'our-pride' &&
                     filteredCities.map((c) => {
                       const active = scopeType === 'city' && scopeSlug === c.slug;
+                      const cityName = c.name.replace(' (town)', '');
                       return (
-                        <button
-                          key={c.id}
-                          type="button"
-                          onClick={() => selectScope('city', c.slug)}
-                          className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors flex items-center justify-between gap-2 ${
-                            active
-                              ? 'bg-[#00652E] text-white font-semibold'
-                              : 'hover:bg-[#EAF5E5] dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-200'
-                          }`}
-                        >
-                          <span className="truncate">{c.name.replace(' (town)', '')}</span>
-                          <span className={`text-[10px] truncate ${active ? 'text-[#EAF5E5]' : 'text-neutral-400'}`}>
-                            {c.state_name}
-                          </span>
-                        </button>
+                        <div key={c.id} className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => selectScope('city', c.slug)}
+                            className={`flex-1 min-w-0 text-left px-2.5 py-1.5 rounded-md text-xs transition-colors flex items-center justify-between gap-2 ${
+                              active
+                                ? 'bg-[#00652E] text-white font-semibold'
+                                : 'hover:bg-[#EAF5E5] dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-200'
+                            }`}
+                          >
+                            <span className="truncate">{cityName}</span>
+                            <span className={`text-[10px] truncate ${active ? 'text-[#EAF5E5]' : 'text-neutral-400'}`}>
+                              {c.state_name}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(downloadingKey)}
+                            onClick={() =>
+                              void downloadSelectedEpaper({
+                                key: `city-${c.slug}`,
+                                scopeTypeOverride: 'city',
+                                scopeSlugOverride: c.slug,
+                                beatOverride: 'all',
+                                dateOverride: '',
+                              })
+                            }
+                            title={`Download ${cityName} E-Paper`}
+                            aria-label={`Download ${cityName} E-Paper`}
+                            className="p-1.5 rounded border border-neutral-200 dark:border-neutral-700 hover:border-[#00652E] text-[#00652E] dark:text-[#4ade80] shrink-0 disabled:opacity-50"
+                          >
+                            <Download className="w-3 h-3" />
+                          </button>
+                        </div>
                       );
                     })}
 
@@ -727,21 +769,40 @@ export function DetailedWireEPaper({
                     filteredStates.map((st) => {
                       const active = scopeType === 'state' && scopeSlug === st.slug;
                       return (
-                        <button
-                          key={st.id}
-                          type="button"
-                          onClick={() => selectScope('state', st.slug)}
-                          className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors flex items-center justify-between gap-2 ${
-                            active
-                              ? 'bg-[#00652E] text-white font-semibold'
-                              : 'hover:bg-[#EAF5E5] dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-200'
-                          }`}
-                        >
-                          <span className="truncate">{st.name}</span>
-                          <span className={`text-[10px] font-mono-tabular ${active ? 'text-[#EAF5E5]' : 'text-neutral-400'}`}>
-                            {st.code}
-                          </span>
-                        </button>
+                        <div key={st.id} className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => selectScope('state', st.slug)}
+                            className={`flex-1 min-w-0 text-left px-2.5 py-1.5 rounded-md text-xs transition-colors flex items-center justify-between gap-2 ${
+                              active
+                                ? 'bg-[#00652E] text-white font-semibold'
+                                : 'hover:bg-[#EAF5E5] dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-200'
+                            }`}
+                          >
+                            <span className="truncate">{st.name}</span>
+                            <span className={`text-[10px] font-mono-tabular ${active ? 'text-[#EAF5E5]' : 'text-neutral-400'}`}>
+                              {st.code}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(downloadingKey)}
+                            onClick={() =>
+                              void downloadSelectedEpaper({
+                                key: `state-${st.slug}`,
+                                scopeTypeOverride: 'state',
+                                scopeSlugOverride: st.slug,
+                                beatOverride: 'all',
+                                dateOverride: '',
+                              })
+                            }
+                            title={`Download ${st.name} E-Paper`}
+                            aria-label={`Download ${st.name} E-Paper`}
+                            className="p-1.5 rounded border border-neutral-200 dark:border-neutral-700 hover:border-[#00652E] text-[#00652E] dark:text-[#4ade80] shrink-0 disabled:opacity-50"
+                          >
+                            <Download className="w-3 h-3" />
+                          </button>
+                        </div>
                       );
                     })}
 
@@ -749,21 +810,40 @@ export function DetailedWireEPaper({
                     filteredCountries.map((ct) => {
                       const active = scopeType === 'country' && scopeSlug === ct.slug;
                       return (
-                        <button
-                          key={ct.slug}
-                          type="button"
-                          onClick={() => selectScope('country', ct.slug)}
-                          className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors flex items-center justify-between gap-2 ${
-                            active
-                              ? 'bg-[#00652E] text-white font-semibold'
-                              : 'hover:bg-[#EAF5E5] dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-200'
-                          }`}
-                        >
-                          <span className="truncate">{ct.name}</span>
-                          <span className={`text-[10px] truncate ${active ? 'text-[#EAF5E5]' : 'text-neutral-400'}`}>
-                            {ct.region}
-                          </span>
-                        </button>
+                        <div key={ct.slug} className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => selectScope('country', ct.slug)}
+                            className={`flex-1 min-w-0 text-left px-2.5 py-1.5 rounded-md text-xs transition-colors flex items-center justify-between gap-2 ${
+                              active
+                                ? 'bg-[#00652E] text-white font-semibold'
+                                : 'hover:bg-[#EAF5E5] dark:hover:bg-neutral-800 text-neutral-800 dark:text-neutral-200'
+                            }`}
+                          >
+                            <span className="truncate">{ct.name}</span>
+                            <span className={`text-[10px] truncate ${active ? 'text-[#EAF5E5]' : 'text-neutral-400'}`}>
+                              {ct.region}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={Boolean(downloadingKey)}
+                            onClick={() =>
+                              void downloadSelectedEpaper({
+                                key: `country-${ct.slug}`,
+                                scopeTypeOverride: 'country',
+                                scopeSlugOverride: ct.slug,
+                                beatOverride: 'all',
+                                dateOverride: '',
+                              })
+                            }
+                            title={`Download ${ct.name} E-Paper`}
+                            aria-label={`Download ${ct.name} E-Paper`}
+                            className="p-1.5 rounded border border-neutral-200 dark:border-neutral-700 hover:border-[#00652E] text-[#00652E] dark:text-[#4ade80] shrink-0 disabled:opacity-50"
+                          >
+                            <Download className="w-3 h-3" />
+                          </button>
+                        </div>
                       );
                     })}
                 </div>
@@ -773,76 +853,119 @@ export function DetailedWireEPaper({
             {sidebarTab === 'categories' && (
               <div className="space-y-1.5">
                 <div className="text-[11px] font-semibold text-neutral-500 dark:text-neutral-400 pb-1">
-                  Filter by Editorial Beat
+                  {isHi ? 'श्रेणी के अनुसार ई-पेपर चुनें व डाउनलोड करें' : 'Select or Download by Category'}
                 </div>
                 {BEAT_LABELS.map((b) => {
                   const count = wireData?.beatCounts[b.id] || 0;
                   if (b.id !== 'all' && count === 0) return null;
                   const active = beat === b.id;
                   return (
-                    <button
-                      key={b.id}
-                      type="button"
-                      onClick={() => {
-                        setBeat(b.id);
-                        setPage(1);
-                      }}
-                      className={`w-full text-left px-3 py-2 rounded-md text-xs transition-colors flex items-center justify-between gap-2 ${
-                        active
-                          ? 'bg-[#00652E] text-white font-semibold'
-                          : 'hover:bg-[#EAF5E5] dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300'
-                      }`}
-                    >
-                      <span>{isHi ? b.hiLabel : b.label}</span>
-                      <span className={`font-mono-tabular text-[11px] ${active ? 'text-[#EAF5E5]' : 'text-neutral-400'}`}>
-                        {count}
-                      </span>
-                    </button>
+                    <div key={b.id} className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBeat(b.id);
+                          setPage(1);
+                        }}
+                        className={`flex-1 min-w-0 text-left px-3 py-2 rounded-md text-xs transition-colors flex items-center justify-between gap-2 ${
+                          active
+                            ? 'bg-[#00652E] text-white font-semibold'
+                            : 'hover:bg-[#EAF5E5] dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300'
+                        }`}
+                      >
+                        <span className="truncate">{isHi ? b.hiLabel : b.label}</span>
+                        <span className={`font-mono-tabular text-[11px] shrink-0 ${active ? 'text-[#EAF5E5]' : 'text-neutral-400'}`}>
+                          {count}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={Boolean(downloadingKey)}
+                        onClick={() => void downloadSelectedEpaper({ key: `cat-${b.id}`, beatOverride: b.id })}
+                        title={`Download ${b.label} E-Paper`}
+                        aria-label={`Download ${b.label} E-Paper`}
+                        className="p-2 rounded-md border border-neutral-200 dark:border-neutral-700 hover:border-[#00652E] text-[#00652E] dark:text-[#4ade80] shrink-0 disabled:opacity-50"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   );
                 })}
+                <button
+                  type="button"
+                  disabled={Boolean(downloadingKey) || !wireData}
+                  onClick={() => void downloadSelectedEpaper({ key: 'cat-selected' })}
+                  className="w-full mt-2 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  {downloadingKey ? (isHi ? 'डाउनलोड हो रहा है...' : 'Preparing PDF...') : (isHi ? 'चयनित ई-पेपर डाउनलोड करें' : 'Download Selected E-Paper')}
+                </button>
               </div>
             )}
 
             {sidebarTab === 'dates' && (
               <div className="space-y-2">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">
-                  <Calendar className="w-3.5 h-3.5" /> Filter by Dispatch Date
+                  <Calendar className="w-3.5 h-3.5" /> {isHi ? 'तिथि के अनुसार ई-पेपर चुनें व डाउनलोड करें' : 'Filter or Download by Date'}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDateFilter('');
-                    setPage(1);
-                  }}
-                  className={`w-full text-left px-3 py-2 rounded-md text-xs flex items-center justify-between ${
-                    !dateFilter
-                      ? 'bg-[#00652E] text-white font-semibold'
-                      : 'hover:bg-[#EAF5E5] dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300'
-                  }`}
-                >
-                  <span>All Recent Dates</span>
-                  <span className="font-mono-tabular text-[11px]">{wireData?.totalAvailable || 375}</span>
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDateFilter('');
+                      setPage(1);
+                    }}
+                    className={`flex-1 min-w-0 text-left px-3 py-2 rounded-md text-xs flex items-center justify-between ${
+                      !dateFilter
+                        ? 'bg-[#00652E] text-white font-semibold'
+                        : 'hover:bg-[#EAF5E5] dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300'
+                    }`}
+                  >
+                    <span>All Recent Dates</span>
+                    <span className="font-mono-tabular text-[11px]">{wireData?.totalAvailable || 375}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(downloadingKey)}
+                    onClick={() => void downloadSelectedEpaper({ key: 'date-all', dateOverride: '' })}
+                    title="Download All Recent Dates E-Paper"
+                    aria-label="Download All Recent Dates E-Paper"
+                    className="p-2 rounded-md border border-neutral-200 dark:border-neutral-700 hover:border-[#00652E] text-[#00652E] dark:text-[#4ade80] shrink-0 disabled:opacity-50"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                  </button>
+                </div>
                 <div className="space-y-1 max-h-[380px] overflow-y-auto pr-1">
                   {(wireData?.availableDates || []).map((d) => {
                     const active = dateFilter === d.date;
                     return (
-                      <button
-                        key={d.date}
-                        type="button"
-                        onClick={() => {
-                          setDateFilter(d.date);
-                          setPage(1);
-                        }}
-                        className={`w-full text-left px-3 py-1.5 rounded-md text-xs flex items-center justify-between font-mono-tabular ${
-                          active
-                            ? 'bg-[#00652E] text-white font-semibold'
-                            : 'hover:bg-[#EAF5E5] dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300'
-                        }`}
-                      >
-                        <span>{d.date}</span>
-                        <span className={active ? 'text-[#EAF5E5]' : 'text-neutral-400'}>{d.count}</span>
-                      </button>
+                      <div key={d.date} className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDateFilter(d.date);
+                            setPage(1);
+                          }}
+                          className={`flex-1 min-w-0 text-left px-3 py-1.5 rounded-md text-xs flex items-center justify-between font-mono-tabular ${
+                            active
+                              ? 'bg-[#00652E] text-white font-semibold'
+                              : 'hover:bg-[#EAF5E5] dark:hover:bg-neutral-800 text-neutral-700 dark:text-neutral-300'
+                          }`}
+                        >
+                          <span>{d.date}</span>
+                          <span className={active ? 'text-[#EAF5E5]' : 'text-neutral-400'}>{d.count}</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={Boolean(downloadingKey)}
+                          onClick={() => void downloadSelectedEpaper({ key: `date-${d.date}`, dateOverride: d.date })}
+                          title={`Download ${d.date} E-Paper`}
+                          aria-label={`Download ${d.date} E-Paper`}
+                          className="p-1.5 rounded border border-neutral-200 dark:border-neutral-700 hover:border-[#00652E] text-[#00652E] dark:text-[#4ade80] shrink-0 disabled:opacity-50"
+                        >
+                          <Download className="w-3 h-3" />
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -1003,6 +1126,24 @@ export function DetailedWireEPaper({
 
             <button
               type="button"
+              disabled={Boolean(downloadingKey) || !wireData}
+              onClick={() => void downloadSelectedEpaper({ key: 'toolbar' })}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-[#00652E] hover:bg-[#00451F] text-white font-semibold whitespace-nowrap disabled:opacity-50"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>
+                {downloadingKey
+                  ? isHi
+                    ? 'डाउनलोड हो रहा है...'
+                    : 'Preparing...'
+                  : isHi
+                    ? 'ई-पेपर डाउनलोड'
+                    : 'Download E-Paper'}
+              </span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => window.print()}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-semibold hover:border-[#00652E] whitespace-nowrap"
             >
@@ -1081,7 +1222,23 @@ export function DetailedWireEPaper({
                 )}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={Boolean(downloadingKey) || !wireData}
+                  onClick={() => void downloadSelectedEpaper({ key: 'page-only', singlePage: page })}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-semibold hover:border-[#00652E] disabled:opacity-50"
+                >
+                  <Download className="w-3 h-3 text-[#00652E] dark:text-[#4ade80]" /> Download Page {page}
+                </button>
+                <a
+                  href={`/api/epaper/wire300/export?scope=${encodeURIComponent(scopeType)}&slug=${encodeURIComponent(scopeSlug)}&beat=${encodeURIComponent(beat)}&date=${encodeURIComponent(dateFilter)}&lang=${encodeURIComponent(language)}&format=html`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-semibold hover:border-[#00652E]"
+                >
+                  <ExternalLink className="w-3 h-3" /> Full HTML
+                </a>
                 <button
                   type="button"
                   disabled={refreshing || loading}
@@ -1174,7 +1331,6 @@ export function DetailedWireEPaper({
                         imageUrl: dispatches[0].image_url,
                         sourceName: dispatches[0].source_name,
                         imageRights: dispatches[0].image_rights,
-                        onClick: () => void openDetailedReport(dispatches[0]),
                       }
                     : undefined
                 }
@@ -1216,11 +1372,11 @@ export function DetailedWireEPaper({
                   {dispatches.map((art, idx) => {
                     const isLead = viewMode === 'broadsheet' && idx === 0;
                     const timeLabel = formatIndiaDateTime(art.published_at);
-                    const paras = (art.detailed_body || art.summary || art.title)
+                    const rawParas = (art.detailed_body || art.summary || art.title)
                       .split(/\n+/)
                       .map((p) => p.trim())
-                      .filter(Boolean)
-                      .slice(0, isLead ? 4 : 2);
+                      .filter((p) => Boolean(p) && !LEGACY_WIRE_CTA_RE.test(p));
+                    const paras = rawParas.length > 0 ? rawParas : [art.summary || art.title];
                     const datelinePrefix = (art.scope_label || wireData.scope.label || deskTitle).toUpperCase();
 
                     return (
@@ -1259,15 +1415,13 @@ export function DetailedWireEPaper({
                           )}
 
                           <div className={isLead && art.image_url ? 'md:col-span-7 space-y-2' : 'space-y-2'}>
-                            <button
-                              type="button"
-                              onClick={() => void openDetailedReport(art)}
-                              className={`text-left font-editorial font-bold hover:text-[#00652E] block leading-tight ${
+                            <h3
+                              className={`font-editorial font-bold leading-tight ${
                                 isLead ? 'text-2xl sm:text-3xl' : 'text-[17px] sm:text-lg'
                               }`}
                             >
                               {art.title}
-                            </button>
+                            </h3>
 
                             <div className="text-[10px] opacity-70 font-mono-tabular">
                               By {art.author || art.source_name}
@@ -1309,43 +1463,23 @@ export function DetailedWireEPaper({
                               ))}
                             </div>
 
-                            <div className="pt-1 flex flex-wrap items-center justify-between gap-2 text-xs no-print">
-                              <div className="flex items-center gap-3">
-                                <button
-                                  type="button"
-                                  onClick={() => toggleStorySpeech(art.id, art.title, art.summary)}
-                                  className="inline-flex items-center gap-1 font-semibold text-[#00652E] dark:text-[#4ade80]"
-                                >
-                                  {speakingTarget === art.id ? <Square className="w-3 h-3" /> : <Volume2 className="w-3.5 h-3.5" />}
-                                  {speakingTarget === art.id ? 'Stop' : 'Listen'}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void copyStoryClip(art.id, art)}
-                                  className="inline-flex items-center gap-1 font-semibold opacity-75 hover:opacity-100"
-                                >
-                                  {copiedKey === art.id ? <Check className="w-3.5 h-3.5 text-[#00652E]" /> : <Copy className="w-3.5 h-3.5" />}
-                                  {copiedKey === art.id ? 'Copied' : 'Copy'}
-                                </button>
-                              </div>
-
-                              <div className="flex items-center gap-3">
-                                {art.is_curated && art.slug && (
-                                  <Link
-                                    to={`/news/${art.slug}`}
-                                    className="font-semibold opacity-80 hover:opacity-100 hover:underline"
-                                  >
-                                    Article Page →
-                                  </Link>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => void openDetailedReport(art)}
-                                  className="font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline"
-                                >
-                                  Read Report →
-                                </button>
-                              </div>
+                            <div className="pt-1 flex flex-wrap items-center gap-3 text-xs no-print">
+                              <button
+                                type="button"
+                                onClick={() => toggleStorySpeech(art.id, art.title, paras.join(' '))}
+                                className="inline-flex items-center gap-1 font-semibold text-[#00652E] dark:text-[#4ade80]"
+                              >
+                                {speakingTarget === art.id ? <Square className="w-3 h-3" /> : <Volume2 className="w-3.5 h-3.5" />}
+                                {speakingTarget === art.id ? 'Stop' : 'Listen'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void copyStoryClip(art.id, art)}
+                                className="inline-flex items-center gap-1 font-semibold opacity-75 hover:opacity-100"
+                              >
+                                {copiedKey === art.id ? <Check className="w-3.5 h-3.5 text-[#00652E]" /> : <Copy className="w-3.5 h-3.5" />}
+                                {copiedKey === art.id ? 'Copied' : 'Copy'}
+                              </button>
                             </div>
                           </div>
                         </div>
@@ -1389,98 +1523,6 @@ export function DetailedWireEPaper({
           </div>
         )}
       </div>
-
-      {/* Detailed Report Modal */}
-      {modalDetail &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-[100] bg-black/55 backdrop-blur-[1px] flex items-center justify-center p-4 no-print"
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setModalDetail(null);
-            }}
-          >
-            <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100 shadow-2xl">
-              <div className="sticky top-0 z-10 px-5 py-4 border-b border-neutral-200 dark:border-neutral-800 bg-[#FBF9F5] dark:bg-neutral-900 flex items-center justify-between gap-3">
-                <div className="text-xs font-bold uppercase tracking-wider text-[#00652E] dark:text-[#4ade80] truncate">
-                  {modalDetail.scopeLabel} · {modalDetail.sourceName}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setModalDetail(null)}
-                  aria-label="Close report"
-                  className="p-1.5 rounded-md text-neutral-500 hover:text-neutral-900 dark:hover:text-white"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="p-6 space-y-4">
-                <h3 className="font-editorial text-2xl sm:text-3xl font-bold leading-tight text-neutral-950 dark:text-white">
-                  {modalDetail.title}
-                </h3>
-
-                <div className="text-xs text-neutral-500 dark:text-neutral-400 font-mono-tabular flex flex-wrap items-center gap-3">
-                  <span>By {modalDetail.author || modalDetail.sourceName}</span>
-                  {modalDetail.publishedAt && <span>{formatIndiaDateTime(modalDetail.publishedAt)}</span>}
-                  <VerifiedAuthenticBadge
-                    sourceName={modalDetail.sourceName}
-                    imageRights={modalDetail.imageRights}
-                    category={modalDetail.scopeLabel}
-                    variant="inline"
-                  />
-                </div>
-
-                {modalDetail.imageUrl && (
-                  <div className="aspect-[16/9] rounded-lg overflow-hidden bg-neutral-100 dark:bg-neutral-900">
-                    <ArticleImage
-                      src={modalDetail.imageUrl}
-                      alt={modalDetail.title}
-                      category={modalDetail.scopeLabel}
-                      sourceName={modalDetail.sourceName}
-                      imageRights={modalDetail.imageRights}
-                    />
-                  </div>
-                )}
-
-                {loadingDetail && (
-                  <p className="text-xs text-[#00652E] dark:text-[#4ade80] font-medium">
-                    Loading full report...
-                  </p>
-                )}
-
-                <div className="space-y-3 text-sm sm:text-base leading-relaxed text-neutral-800 dark:text-neutral-200">
-                  {modalDetail.paragraphs.map((p, idx) => (
-                    <p key={idx}>{p}</p>
-                  ))}
-                </div>
-
-                <div className="pt-4 border-t border-neutral-200 dark:border-neutral-800 flex flex-wrap items-center justify-between gap-3">
-                  {modalDetail.sourceUrl && (
-                    <a
-                      href={modalDetail.sourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold"
-                    >
-                      Original Source <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setModalDetail(null)}
-                    className="px-4 py-2 rounded-md border border-neutral-300 dark:border-neutral-700 text-xs font-semibold ml-auto"
-                  >
-                    Close
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>,
-          document.body,
-        )}
     </div>
   );
 }

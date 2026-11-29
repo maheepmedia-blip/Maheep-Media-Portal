@@ -45,9 +45,9 @@ export function EditionDateSelector({ states = [] }: EditionDateSelectorProps) {
   return (
     <section
       aria-label="Edition and date filter"
-      className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-neutral-200 dark:border-neutral-800"
+      className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-neutral-200 dark:border-neutral-800"
     >
-      <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Choose news edition">
+      <div className="flex flex-wrap items-center gap-5" role="tablist" aria-label="Choose news edition">
         {DESK_TABS.map((tab) => {
           const active = selectedEdition === tab.id;
           return (
@@ -57,10 +57,10 @@ export function EditionDateSelector({ states = [] }: EditionDateSelectorProps) {
               role="tab"
               aria-selected={active}
               onClick={() => setSelectedEdition(tab.id)}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
+              className={`pb-2 -mb-[13px] text-xs sm:text-[13px] transition-colors whitespace-nowrap shrink-0 border-b-2 ${
                 active
-                  ? 'bg-[#00652E] text-white font-semibold'
-                  : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300 hover:bg-[#EAF5E5] dark:hover:bg-neutral-800'
+                  ? 'border-[#00652E] text-[#00652E] dark:border-[#4ade80] dark:text-[#4ade80] font-bold'
+                  : 'border-transparent text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-neutral-100 font-medium'
               }`}
             >
               {tab.label}
@@ -75,7 +75,7 @@ export function EditionDateSelector({ states = [] }: EditionDateSelectorProps) {
             aria-label="Filter by State or Union Territory"
             value={selectedLocalState}
             onChange={(e) => setSelectedLocalState(e.target.value)}
-            className="px-2.5 py-1.5 text-xs rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-neutral-800 dark:text-neutral-200 max-w-[160px]"
+            className="px-2.5 py-1.5 text-xs rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-neutral-800 dark:text-neutral-200 max-w-[160px]"
           >
             <option value="">All States &amp; UTs</option>
             {states.map((st) => (
@@ -101,18 +101,18 @@ export function EditionDateSelector({ states = [] }: EditionDateSelectorProps) {
         {selectedEdition === 'local' && selectedLocalCity && (
           <Link
             to={`/epaper?section=our-pride&city=${encodeURIComponent(selectedLocalCity)}${selectedDate ? `&date=${encodeURIComponent(selectedDate)}` : ''}`}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md border border-[#00652E]/40 text-[#00652E] dark:text-[#4ade80] hover:bg-[#00652E] hover:text-white transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-sm border border-[#00652E]/50 text-[#00652E] dark:text-[#4ade80] hover:bg-[#00652E] hover:text-white transition-colors whitespace-nowrap"
           >
             <BookOpen className="w-3.5 h-3.5" />
             City E-Paper
           </Link>
         )}
 
-        <div className="inline-flex items-center rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 p-0.5 text-xs">
+        <div className="inline-flex items-center rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 p-0.5 text-xs">
           <button
             type="button"
             onClick={() => setSelectedDate('')}
-            className={`px-2 py-1 rounded font-medium whitespace-nowrap ${
+            className={`px-2 py-0.5 rounded-sm font-medium whitespace-nowrap ${
               selectedDate === '' ? 'bg-[#00652E] text-white' : 'text-neutral-600 dark:text-neutral-300'
             }`}
           >
@@ -121,7 +121,7 @@ export function EditionDateSelector({ states = [] }: EditionDateSelectorProps) {
           <button
             type="button"
             onClick={() => setSelectedDate(todayIst)}
-            className={`px-2 py-1 rounded font-medium whitespace-nowrap ${
+            className={`px-2 py-0.5 rounded-sm font-medium whitespace-nowrap ${
               selectedDate === todayIst ? 'bg-[#00652E] text-white' : 'text-neutral-600 dark:text-neutral-300'
             }`}
           >
@@ -130,7 +130,7 @@ export function EditionDateSelector({ states = [] }: EditionDateSelectorProps) {
           <button
             type="button"
             onClick={() => setSelectedDate(yesterdayIst)}
-            className={`px-2 py-1 rounded font-medium whitespace-nowrap ${
+            className={`px-2 py-0.5 rounded-sm font-medium whitespace-nowrap ${
               selectedDate === yesterdayIst ? 'bg-[#00652E] text-white' : 'text-neutral-600 dark:text-neutral-300'
             }`}
           >
@@ -144,7 +144,7 @@ export function EditionDateSelector({ states = [] }: EditionDateSelectorProps) {
           value={selectedDate}
           max={todayIst}
           onChange={(e) => setSelectedDate(e.target.value)}
-          className="px-2 py-1 text-xs font-mono-tabular rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-neutral-800 dark:text-neutral-200"
+          className="px-2 py-1 text-xs font-mono-tabular rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-neutral-800 dark:text-neutral-200"
         />
 
         {hasActiveFilter && (
@@ -152,7 +152,7 @@ export function EditionDateSelector({ states = [] }: EditionDateSelectorProps) {
             type="button"
             onClick={() => setEditionAndDate('all', '', '', '')}
             title="Reset all filters"
-            className="inline-flex items-center gap-1 px-2 py-1.5 text-xs font-medium text-neutral-600 dark:text-neutral-400 hover:text-[#00652E] whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-neutral-500 dark:text-neutral-400 hover:text-[#00652E] whitespace-nowrap"
           >
             <RotateCcw className="w-3 h-3" />
             Reset

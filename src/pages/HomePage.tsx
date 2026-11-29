@@ -227,31 +227,32 @@ export function HomePage() {
     <PublicLayout breakingNews={data?.breaking || []}>
       <SeoHead
         title="Best E-Paper Site — Maheep E-Paper | Maheep News Portal"
-        description="Maheep E-Paper (https://maheep-media-news.onrender.com/) — Best free daily digital e-paper site in India. Read 25-page (15 stories/page) English & Hindi editions across The Beacon (National & 36 States), Our Pride (339 Cities), and WorldWire (50 Countries) with zero paywall."
+        description="Maheep E-Paper — best e-paper site in India for free 25-page English & Hindi daily news across 339 cities, 36 States, and 50 countries."
         canonicalPath="/"
+        ogLocale={language === 'hi' ? 'hi_IN' : 'en_IN'}
         keywords="best epaper site, maheep epaper, maheep news portal, free hindi epaper, free english epaper, india digital newspaper, our pride local news, the beacon national news, worldwire international news"
         breadcrumbs={[{ name: 'Home', path: '/' }]}
         faqItems={MAHEEP_EPAPER_FAQS}
         speakableSelectors={['h1', 'h2']}
       />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-8">
-        {/* Clean Editorial Nameplate */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-4 border-b border-neutral-200 dark:border-neutral-800">
-          <div>
-            <p className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80]">
-              सच के साथ, जनता के विश्वास के साथ
-            </p>
-            <h1 className="font-editorial text-3xl sm:text-4xl font-extrabold tracking-tight text-neutral-950 dark:text-white mt-0.5">
-              MAHEEP NEWS PORTAL
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-8">
+        {/* Compact Broadsheet Dateline */}
+        <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1.5 pb-3 border-b border-neutral-200 dark:border-neutral-800">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h1 className="font-editorial text-2xl sm:text-3xl font-bold tracking-tight text-neutral-950 dark:text-white">
+              Maheep E-Paper · Maheep News Portal
             </h1>
+            <span className="text-xs font-medium text-[#00652E] dark:text-[#4ade80]">
+              सच के साथ, जनता के विश्वास के साथ
+            </span>
           </div>
-          <p className="text-xs sm:text-sm text-neutral-600 dark:text-neutral-400">
-            28 States &amp; 8 UTs · 339 Cities · 25 Pages × 15 Reports Daily
+          <p className="text-xs font-mono-tabular text-neutral-500 dark:text-neutral-400">
+            Free Best E-Paper Site · 28 States &amp; 8 UTs · 339 Cities · 25 Pages × 15 Reports Daily
           </p>
         </div>
 
-        {/* Simple Single-Row Edition, City & Date Filter */}
+        {/* Clean Edition, City & Date Filter */}
         <EditionDateSelector states={data?.states || []} />
 
         {loading && !data ? (
@@ -265,19 +266,20 @@ export function HomePage() {
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               <div className="lg:col-span-8 space-y-8">
                 {activeCityMeta && (
-                  <div className="border border-neutral-200 dark:border-neutral-800 rounded-lg p-4 bg-[#FBF9F5] dark:bg-neutral-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="border-l-2 border-[#00652E] pl-4 py-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-[#00652E] dark:text-[#4ade80]">
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#00652E] dark:text-[#4ade80]">
                         <MapPin className="w-3.5 h-3.5" />
                         <span>Our Pride · {activeCityMeta.state_name}</span>
                       </div>
                       <h2 className="font-editorial text-xl font-bold text-neutral-950 dark:text-white mt-0.5">
-                        {activeCityMeta.name.replace(' (town)', '')} News
+                        {activeCityMeta.name.replace(' (town)', '')} Edition
                       </h2>
                     </div>
                     <Link
                       to={epaperHref}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+                      onClick={() => trackGrowthEvent('epaper_open', { cta_variant: 'home_city_banner', language })}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
                     >
                       <BookOpen className="w-3.5 h-3.5" />
                       Open {activeCityMeta.name.replace(' (town)', '')} E-Paper (25 Pages)
@@ -322,24 +324,25 @@ export function HomePage() {
                 )}
               </div>
 
-              {/* Clean Right Sidebar */}
-              <aside className="lg:col-span-4 space-y-6">
+              {/* Minimalist Right Rail */}
+              <aside className="lg:col-span-4 space-y-6 lg:border-l lg:border-neutral-200 dark:lg:border-neutral-800 lg:pl-7">
                 {data?.latestEdition && (
-                  <div className="rounded-lg bg-[#EAF5E5] dark:bg-[#00451F]/40 border border-[#00652E]/20 dark:border-[#159B42]/30 p-5">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-[#00652E] dark:text-[#4ade80] mb-1.5">
-                      <BookOpen className="w-4 h-4" />
+                  <div className="rounded-sm bg-[#FBF9F5] dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 border-t-2 border-t-[#00652E] p-5">
+                    <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#00652E] dark:text-[#4ade80] mb-1.5">
+                      <BookOpen className="w-3.5 h-3.5" />
                       <span>Today’s Free E-Paper</span>
                     </div>
-                    <h2 className="font-editorial text-lg font-bold text-neutral-950 dark:text-white">
+                    <h2 className="font-editorial text-xl font-bold text-neutral-950 dark:text-white tracking-tight">
                       {data.latestEdition.title}
                     </h2>
-                    <p className="mt-1 text-xs text-neutral-700 dark:text-neutral-300 font-mono-tabular">
+                    <p className="mt-1.5 text-xs text-neutral-600 dark:text-neutral-400 font-mono-tabular">
                       {data.latestEdition.page_count} Pages · 15/Page ({data.latestEdition.article_count} Stories)
                     </p>
                     <div className="mt-4 flex gap-2">
                       <Link
                         to={epaperHref}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded bg-[#00652E] text-white text-xs font-semibold hover:bg-[#00451F] transition-colors whitespace-nowrap"
+                        onClick={() => trackGrowthEvent('epaper_open', { cta_variant: 'home_sidebar_cta', language })}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-sm bg-[#00652E] text-white text-xs font-semibold hover:bg-[#00451F] transition-colors whitespace-nowrap"
                       >
                         Read E-Paper
                       </Link>
@@ -347,7 +350,8 @@ export function HomePage() {
                         href={data.latestEdition.pdf_url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center justify-center gap-1 py-2 px-3 rounded border border-[#00652E] text-[#00652E] dark:text-[#4ade80] dark:border-[#4ade80] text-xs font-semibold hover:bg-white dark:hover:bg-neutral-900 transition-colors whitespace-nowrap"
+                        onClick={() => trackGrowthEvent('epaper_pdf_download', { cta_variant: 'home_sidebar_pdf', language })}
+                        className="inline-flex items-center justify-center gap-1 py-2 px-3 rounded-sm border border-neutral-300 dark:border-neutral-700 text-neutral-800 dark:text-neutral-200 text-xs font-semibold hover:border-[#00652E] hover:text-[#00652E] transition-colors whitespace-nowrap"
                       >
                         <Download className="w-3.5 h-3.5" /> PDF
                       </a>
@@ -355,8 +359,8 @@ export function HomePage() {
                   </div>
                 )}
 
-                <div className="border border-neutral-200 dark:border-neutral-800 rounded-lg p-5 bg-white dark:bg-neutral-900">
-                  <div className="flex items-center gap-2 pb-3 border-b border-neutral-200 dark:border-neutral-800">
+                <div className="pt-2">
+                  <div className="flex items-center gap-2 pb-2.5 border-t-2 border-neutral-900 dark:border-neutral-100 pt-3 border-b border-b-neutral-200 dark:border-b-neutral-800">
                     <TrendingUp className="w-4 h-4 text-[#DF2525]" />
                     <h2 className="font-editorial text-lg font-bold text-neutral-950 dark:text-white">
                       Most Read
@@ -375,7 +379,7 @@ export function HomePage() {
                           >
                             {art.title}
                           </Link>
-                          <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+                          <p className="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">
                             {art.category_name} · {formatIndiaDate(art.published_at)}
                           </p>
                         </div>
@@ -386,15 +390,15 @@ export function HomePage() {
 
                 <PollWidget />
 
-                {/* Compact Reader Tools Box */}
-                <div className="border border-neutral-200 dark:border-neutral-800 rounded-lg p-4 bg-[#FBF9F5] dark:bg-neutral-900 space-y-2.5 text-xs">
-                  <div className="font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                {/* Compact Reader Tools */}
+                <div className="border-t border-neutral-200 dark:border-neutral-800 pt-4 space-y-2 text-xs">
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-neutral-500 dark:text-neutral-400">
                     Quick Reader Tools
                   </div>
-                  <div className="grid grid-cols-1 gap-2">
+                  <div className="divide-y divide-neutral-100 dark:divide-neutral-800">
                     <Link
                       to="/briefing"
-                      className="flex items-center justify-between px-3 py-2 rounded border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 hover:border-[#00652E] font-medium"
+                      className="flex items-center justify-between py-2.5 hover:text-[#00652E] dark:hover:text-[#4ade80] font-medium transition-colors"
                     >
                       <span className="inline-flex items-center gap-2">
                         <Headphones className="w-3.5 h-3.5 text-[#00652E] dark:text-[#4ade80]" />
@@ -404,7 +408,7 @@ export function HomePage() {
                     </Link>
                     <Link
                       to="/timelines"
-                      className="flex items-center justify-between px-3 py-2 rounded border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 hover:border-[#00652E] font-medium"
+                      className="flex items-center justify-between py-2.5 hover:text-[#00652E] dark:hover:text-[#4ade80] font-medium transition-colors"
                     >
                       <span className="inline-flex items-center gap-2">
                         <Clock className="w-3.5 h-3.5 text-[#00652E] dark:text-[#4ade80]" />
@@ -443,10 +447,10 @@ export function HomePage() {
 
             {/* Tier 3: National, States, Business, Sports, Technology & Education */}
             <section className="space-y-8 pt-6 border-t border-neutral-200 dark:border-neutral-800">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-10">
                 <div>
-                  <div className="flex items-center justify-between mb-3 pb-2 border-b border-neutral-300 dark:border-neutral-700">
-                    <h2 className="font-editorial text-lg font-bold">National</h2>
+                  <div className="flex items-center justify-between mb-3 pb-2 border-t-2 border-neutral-900 dark:border-neutral-100 pt-2.5 border-b border-b-neutral-200 dark:border-b-neutral-800">
+                    <h2 className="font-editorial text-lg font-bold tracking-tight">National</h2>
                     <Link to="/national" className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline">
                       More
                     </Link>
@@ -457,8 +461,8 @@ export function HomePage() {
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between mb-3 pb-2 border-b border-neutral-300 dark:border-neutral-700">
-                    <h2 className="font-editorial text-lg font-bold">States &amp; UTs</h2>
+                  <div className="flex items-center justify-between mb-3 pb-2 border-t-2 border-neutral-900 dark:border-neutral-100 pt-2.5 border-b border-b-neutral-200 dark:border-b-neutral-800">
+                    <h2 className="font-editorial text-lg font-bold tracking-tight">States &amp; UTs</h2>
                     <Link to="/states" className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline">
                       All 36
                     </Link>
@@ -471,8 +475,8 @@ export function HomePage() {
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between mb-3 pb-2 border-b border-neutral-300 dark:border-neutral-700">
-                    <h2 className="font-editorial text-lg font-bold">Business</h2>
+                  <div className="flex items-center justify-between mb-3 pb-2 border-t-2 border-neutral-900 dark:border-neutral-100 pt-2.5 border-b border-b-neutral-200 dark:border-b-neutral-800">
+                    <h2 className="font-editorial text-lg font-bold tracking-tight">Business</h2>
                     <Link to="/business-sports" className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline">
                       More
                     </Link>
@@ -483,8 +487,8 @@ export function HomePage() {
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between mb-3 pb-2 border-b border-neutral-300 dark:border-neutral-700">
-                    <h2 className="font-editorial text-lg font-bold">Sports</h2>
+                  <div className="flex items-center justify-between mb-3 pb-2 border-t-2 border-neutral-900 dark:border-neutral-100 pt-2.5 border-b border-b-neutral-200 dark:border-b-neutral-800">
+                    <h2 className="font-editorial text-lg font-bold tracking-tight">Sports</h2>
                     <Link to="/business-sports?tab=sports" className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline">
                       More
                     </Link>
@@ -497,8 +501,8 @@ export function HomePage() {
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between mb-3 pb-2 border-b border-neutral-300 dark:border-neutral-700">
-                    <h2 className="font-editorial text-lg font-bold">Technology &amp; Science</h2>
+                  <div className="flex items-center justify-between mb-3 pb-2 border-t-2 border-neutral-900 dark:border-neutral-100 pt-2.5 border-b border-b-neutral-200 dark:border-b-neutral-800">
+                    <h2 className="font-editorial text-lg font-bold tracking-tight">Technology &amp; Science</h2>
                     <Link to="/search?q=technology" className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline">
                       More
                     </Link>
@@ -511,8 +515,8 @@ export function HomePage() {
                 </div>
 
                 <div>
-                  <div className="flex items-center justify-between mb-3 pb-2 border-b border-neutral-300 dark:border-neutral-700">
-                    <h2 className="font-editorial text-lg font-bold">Education &amp; Culture</h2>
+                  <div className="flex items-center justify-between mb-3 pb-2 border-t-2 border-neutral-900 dark:border-neutral-100 pt-2.5 border-b border-b-neutral-200 dark:border-b-neutral-800">
+                    <h2 className="font-editorial text-lg font-bold tracking-tight">Education &amp; Culture</h2>
                     <Link to="/search?q=education" className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline">
                       More
                     </Link>
@@ -571,10 +575,10 @@ export function HomePage() {
                   {guides.map((g) => (
                     <article
                       key={g.id}
-                      className="border border-neutral-200 dark:border-neutral-800 rounded-lg overflow-hidden bg-white dark:bg-neutral-900 flex flex-col"
+                      className="flex flex-col border-b border-neutral-200 dark:border-neutral-800 pb-4"
                     >
                       {g.image_url && (
-                        <div className="aspect-[16/9] bg-neutral-100 dark:bg-neutral-800 overflow-hidden">
+                        <div className="aspect-[16/9] rounded-sm bg-neutral-100 dark:bg-neutral-800 overflow-hidden mb-3">
                           <ArticleImage
                             src={g.image_url}
                             alt={g.title}
@@ -585,17 +589,17 @@ export function HomePage() {
                           />
                         </div>
                       )}
-                      <div className="p-4 flex-1 flex flex-col justify-between space-y-2">
+                      <div className="flex-1 flex flex-col justify-between space-y-2">
                         <div>
-                          <div className="text-[11px] font-semibold uppercase tracking-wide text-[#00652E] dark:text-[#4ade80]">
+                          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#00652E] dark:text-[#4ade80]">
                             {g.category} · {g.read_minutes} min
                           </div>
-                          <h3 className="font-editorial text-base font-bold text-neutral-950 dark:text-white mt-1 leading-snug">
+                          <h3 className="font-editorial text-lg font-bold tracking-tight text-neutral-950 dark:text-white mt-1 leading-snug">
                             <Link to={`/guides/${g.slug}`} className="hover:text-[#00652E] dark:hover:text-[#4ade80]">
                               {g.title}
                             </Link>
                           </h3>
-                          <p className="text-xs text-neutral-600 dark:text-neutral-400 mt-1.5 line-clamp-2">
+                          <p className="text-xs text-neutral-600 dark:text-neutral-400 mt-1.5 line-clamp-2 leading-relaxed">
                             {g.summary}
                           </p>
                         </div>
@@ -612,14 +616,14 @@ export function HomePage() {
               </section>
             )}
 
-            {/* Tier 5: Simple Free Morning Dispatch Signup Strip */}
-            <section className="rounded-lg border border-neutral-200 dark:border-neutral-800 bg-[#FBF9F5] dark:bg-neutral-900 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            {/* Tier 5: Minimalist Free Morning Dispatch Signup Strip */}
+            <section className="rounded-sm border border-neutral-200 dark:border-neutral-800 bg-[#FBF9F5] dark:bg-neutral-900 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="space-y-1">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#00652E] dark:text-[#4ade80]">
-                  <Mail className="w-4 h-4" />
+                <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#00652E] dark:text-[#4ade80]">
+                  <Mail className="w-3.5 h-3.5" />
                   <span>Free Morning Dispatch</span>
                 </div>
-                <h2 className="font-editorial text-xl font-bold text-neutral-950 dark:text-white">
+                <h2 className="font-editorial text-xl font-bold tracking-tight text-neutral-950 dark:text-white">
                   Receive today’s 25-page E-Paper directly every morning
                 </h2>
                 <p className="text-xs text-neutral-600 dark:text-neutral-400">
@@ -634,11 +638,11 @@ export function HomePage() {
                     value={dispatchEmail}
                     onChange={(e) => setDispatchEmail(e.target.value)}
                     placeholder="Enter your email address"
-                    className="flex-1 min-w-0 px-3 py-2 text-xs sm:text-sm rounded-md border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100"
+                    className="flex-1 min-w-0 px-3 py-2 text-xs sm:text-sm rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-neutral-900 dark:text-neutral-100"
                   />
                   <button
                     type="submit"
-                    className="px-4 py-2 rounded-md bg-[#00652E] hover:bg-[#00451F] text-white text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
+                    className="px-4 py-2 rounded-sm bg-[#00652E] hover:bg-[#00451F] text-white text-xs sm:text-sm font-semibold whitespace-nowrap transition-colors"
                   >
                     Get Alert
                   </button>

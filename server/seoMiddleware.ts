@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { db, getSetting, setSetting } from './db.ts';
 import { findCountryBySlug } from '../shared/countries.ts';
+import { CITY_SLUG_ALIASES } from './wire300.ts';
 
 export const DEFAULT_CANONICAL_ORIGIN = 'https://maheep-media-news.onrender.com';
 
@@ -59,6 +60,7 @@ interface RouteSeoMeta {
   canonicalPath: string;
   ogType: 'website' | 'article';
   ogImage: string;
+  keywords?: string;
   robots?: string;
   jsonLd?: Record<string, unknown>;
 }
@@ -80,7 +82,7 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
     return {
       title: 'Best E-Paper Site — Maheep E-Paper | Maheep News Portal',
       description:
-        'Maheep E-Paper (https://maheep-media-news.onrender.com/) is India’s best free daily digital e-paper site. Read 25-page English & Hindi editions across The Beacon (National & 36 States), Our Pride (339 Cities), and WorldWire (50 Countries) with zero paywall.',
+        'Maheep E-Paper — best e-paper site in India for free 25-page English & Hindi daily news across 339 cities, 36 States, and 50 countries.',
       canonicalPath: '/',
       ogType: 'website',
       ogImage: defaultImage,
@@ -89,41 +91,51 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
 
   if (pathname === '/epaper' || pathname === '/newspaper.html') {
     const sec = searchParams.get('section') || 'broadsheet';
-    const citySlug = searchParams.get('city') || '';
+    const rawCitySlug = (searchParams.get('city') || '').trim().toLowerCase();
+    const resolvedCitySlug = rawCitySlug ? CITY_SLUG_ALIASES[rawCitySlug] || rawCitySlug : '';
     const slug = searchParams.get('slug') || '';
     const dateParam = searchParams.get('date') || '';
 
-    let title = 'Best E-Paper Site — Maheep E-Paper | 25-Page Free Digital Broadsheet';
+    let title = 'Best E-Paper Site — Maheep E-Paper | 25-Page Daily Edition';
     let description =
-      'Read today’s 25-page Maheep E-Paper (15 stories/page, 375 reports) free online in English & Hindi at https://maheep-media-news.onrender.com/epaper — full A4 PDF export, audio narration, and archive search.';
+      "Read Maheep E-Paper, India's best e-paper site: free 25-page English & Hindi editions across 339 cities & 50 countries with PDF export.";
     let canonicalPath = '/epaper';
+    let keywords: string | undefined;
 
     if (sec === 'our-pride') {
-      const cityRow = citySlug
-        ? (db.prepare('SELECT name, state_name FROM cities WHERE slug = ?').get(citySlug) as
-            | { name: string; state_name: string }
+      const cityRow = resolvedCitySlug
+        ? (db
+            .prepare(
+              `SELECT name, state_name, slug FROM cities WHERE slug = ? OR LOWER(TRIM(REPLACE(name, ' (town)', ''))) = ? LIMIT 1`,
+            )
+            .get(resolvedCitySlug, rawCitySlug.replace(/-/g, ' ')) as
+            | { name: string; state_name: string; slug: string }
             | undefined)
         : undefined;
-      const cityName = cityRow ? cityRow.name.replace(' (town)', '') : 'Every Indian City';
-      title = `${cityName} E-Paper — Our Pride | Best E-Paper Site · Maheep E-Paper`;
-      description = `Read 25 pages × 15 verified local dispatches (375 stories) for ${cityName}${cityRow?.state_name ? `, ${cityRow.state_name}` : ''} free on Maheep E-Paper (Our Pride Edition).`;
-      canonicalPath = citySlug ? `/epaper?section=our-pride&city=${encodeURIComponent(citySlug)}` : '/epaper?section=our-pride';
+      const cityName = cityRow ? cityRow.name.replace(' (town)', '') : '339 Indian Cities';
+      const canonicalCity = cityRow?.slug || resolvedCitySlug;
+      title = `${cityName} E-Paper — Our Pride | Maheep E-Paper`;
+      description = `Read ${cityName}${cityRow?.state_name ? ` (${cityRow.state_name})` : ''} E-Paper free on India's best e-paper site: 25 pages × 15 local English & Hindi reports daily.`;
+      canonicalPath = canonicalCity ? `/epaper?section=our-pride&city=${encodeURIComponent(canonicalCity)}` : '/epaper?section=our-pride';
+      keywords = `${cityName} news, ${cityName} epaper, our pride ${cityName.toLowerCase()}, best epaper site, maheep epaper`;
     } else if (sec === 'beacon') {
-      title = 'The Beacon E-Paper — India National & 36 States | Best E-Paper Site';
+      title = 'The Beacon National E-Paper | Best E-Paper Site';
       description =
-        'Read The Beacon by Maheep E-Paper: 25 pages × 15 verified national & state reports (375 stories) covering India and all 36 States & Union Territories in Hindi and English.';
+        'Read The Beacon by Maheep E-Paper: 25 pages × 15 verified national & state reports (375 stories) across India and all 36 States & Union Territories.';
       canonicalPath = slug
         ? `/epaper?section=beacon&scopeType=state&slug=${encodeURIComponent(slug)}`
         : '/epaper?section=beacon';
+      keywords = 'the beacon epaper, india national epaper, state news epaper, best epaper site, maheep epaper';
     } else if (sec === 'worldwire') {
       const country = slug ? findCountryBySlug(slug) : undefined;
-      title = `${country ? `${country.name} ` : ''}WorldWire E-Paper — Global News | Best E-Paper Site`;
-      description = `Read WorldWire by Maheep E-Paper covering 50 nations${country ? ` including ${country.name}` : ''} with 25 pages × 15 bilingual global dispatches (375 stories).`;
+      title = `${country ? `${country.name} ` : ''}WorldWire E-Paper | Best E-Paper Site`;
+      description = `Read WorldWire on India's best e-paper site, Maheep E-Paper: 50 nations${country ? ` including ${country.name}` : ''} with 25 pages × 15 English & Hindi global news reports daily.`;
       canonicalPath = slug
         ? `/epaper?section=worldwire&scopeType=country&slug=${encodeURIComponent(slug)}`
         : '/epaper?section=worldwire';
+      keywords = `worldwire epaper, international epaper, ${country ? `${country.name.toLowerCase()} news, ` : ''}best epaper site, maheep epaper`;
     } else if (dateParam) {
-      title = `Maheep E-Paper (${dateParam}) — Best E-Paper Site · 25-Page Digital Edition`;
+      title = `Maheep E-Paper (${dateParam}) | Best E-Paper Site`;
       canonicalPath = `/epaper?date=${encodeURIComponent(dateParam)}`;
     }
 
@@ -133,6 +145,7 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
       canonicalPath,
       ogType: 'website',
       ogImage: defaultImage,
+      keywords,
       jsonLd: {
         '@context': 'https://schema.org',
         '@type': 'WebApplication',
@@ -183,31 +196,90 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
           ? `${baseUrl}${row.image_url.startsWith('/') ? '' : '/'}${row.image_url}`
           : defaultImage;
       const canonical = `/news/${encodeURIComponent(slug)}`;
+      const jsonLd: Record<string, unknown> = {
+        '@context': 'https://schema.org',
+        '@type': 'NewsArticle',
+        headline: row.title,
+        description: row.summary || row.title,
+        image: [absImg],
+        datePublished: row.published_at,
+        dateModified: row.updated_at || row.published_at,
+        inLanguage: row.language === 'hi' ? 'hi-IN' : 'en-IN',
+        isAccessibleForFree: true,
+        mainEntityOfPage: `${baseUrl}${canonical}`,
+        author: { '@type': 'Person', name: row.author || 'Maheep Editorial Desk' },
+        publisher: {
+          '@type': 'NewsMediaOrganization',
+          name: 'Maheep News Portal',
+          url: baseUrl,
+        },
+        articleSection: row.category_name || 'News',
+      };
+      if (row.state_name) {
+        jsonLd.contentLocation = { '@type': 'Place', name: `${row.state_name}, India` };
+      }
       return {
         title: `${row.title} — Maheep E-Paper & News Portal`,
         description: row.summary || row.title,
         canonicalPath: canonical,
         ogType: 'article',
         ogImage: absImg,
+        jsonLd,
+      };
+    }
+
+    const wdRow = db
+      .prepare(`
+        SELECT id, title, summary, image_url, published_at, author, language, scope_label, beat
+        FROM wire_dispatches
+        WHERE id = ?
+      `)
+      .get(slug) as
+      | {
+          id: string;
+          title: string;
+          summary: string;
+          image_url: string;
+          published_at: string;
+          author: string;
+          language: string;
+          scope_label: string;
+          beat: string;
+        }
+      | undefined;
+
+    if (wdRow) {
+      const absImg = wdRow.image_url?.startsWith('http')
+        ? wdRow.image_url
+        : wdRow.image_url
+          ? `${baseUrl}${wdRow.image_url.startsWith('/') ? '' : '/'}${wdRow.image_url}`
+          : defaultImage;
+      const canonical = `/news/${encodeURIComponent(slug)}`;
+      return {
+        title: `${wdRow.title} — ${wdRow.scope_label || 'Maheep E-Paper'}`,
+        description: wdRow.summary || wdRow.title,
+        canonicalPath: canonical,
+        ogType: 'article',
+        ogImage: absImg,
         jsonLd: {
           '@context': 'https://schema.org',
           '@type': 'NewsArticle',
-          headline: row.title,
-          description: row.summary || row.title,
+          headline: wdRow.title,
+          description: wdRow.summary || wdRow.title,
           image: [absImg],
-          datePublished: row.published_at,
-          dateModified: row.updated_at || row.published_at,
-          inLanguage: row.language === 'hi' ? 'hi-IN' : 'en-IN',
+          datePublished: wdRow.published_at,
+          dateModified: wdRow.published_at,
+          inLanguage: wdRow.language === 'hi' ? 'hi-IN' : 'en-IN',
           isAccessibleForFree: true,
           mainEntityOfPage: `${baseUrl}${canonical}`,
-          author: { '@type': 'Person', name: row.author || 'Maheep Editorial Desk' },
+          author: { '@type': 'Person', name: wdRow.author || 'Maheep Bureau' },
           publisher: {
             '@type': 'NewsMediaOrganization',
             name: 'Maheep News Portal',
             url: baseUrl,
           },
-          articleSection: row.category_name || 'News',
-          contentLocation: row.state_name ? { '@type': 'Place', name: `${row.state_name}, India` } : undefined,
+          articleSection: wdRow.beat || 'Local News',
+          contentLocation: wdRow.scope_label ? { '@type': 'Place', name: wdRow.scope_label } : undefined,
         },
       };
     }
@@ -371,6 +443,27 @@ export function injectRouteSeoMeta(html: string, rawUrl: string, baseUrl: string
     out = out.replace('</head>', `    <meta property="og:image" content="${imgEsc}" />\n  </head>`);
   }
 
+  if (/<meta\s+name="twitter:image"[^>]*>/i.test(out)) {
+    out = out.replace(/<meta\s+name="twitter:image"[^>]*>/i, `<meta name="twitter:image" content="${imgEsc}" />`);
+  } else {
+    out = out.replace('</head>', `    <meta name="twitter:image" content="${imgEsc}" />\n  </head>`);
+  }
+
+  if (/<meta\s+name="twitter:url"[^>]*>/i.test(out)) {
+    out = out.replace(/<meta\s+name="twitter:url"[^>]*>/i, `<meta name="twitter:url" content="${urlEsc}" />`);
+  } else {
+    out = out.replace('</head>', `    <meta name="twitter:url" content="${urlEsc}" />\n  </head>`);
+  }
+
+  if (meta.keywords) {
+    const kwEsc = escapeXmlAttr(meta.keywords);
+    if (/<meta\s+name="keywords"[^>]*>/i.test(out)) {
+      out = out.replace(/<meta\s+name="keywords"[^>]*>/i, `<meta name="keywords" content="${kwEsc}" />`);
+    } else {
+      out = out.replace('</head>', `    <meta name="keywords" content="${kwEsc}" />\n  </head>`);
+    }
+  }
+
   if (meta.jsonLd) {
     out = out.replace(
       '</head>',
@@ -378,5 +471,90 @@ export function injectRouteSeoMeta(html: string, rawUrl: string, baseUrl: string
     );
   }
 
+  // Inject clean, crawler-readable semantic HTML inside #root before React mounts.
+  // Since src/main.tsx uses createRoot(), React cleanly replaces this markup without hydration warnings,
+  // while search engines (Googlebot, Bingbot) and AI crawlers immediately parse real headings, links, and FAQ text.
+  if (!meta.robots?.includes('noindex') && out.includes('<div id="root"></div>')) {
+    const ssrHtml = buildSsrSemanticFallback(rawUrl, baseUrl, meta);
+    if (ssrHtml) {
+      out = out.replace('<div id="root"></div>', `<div id="root">${ssrHtml}</div>`);
+    }
+  }
+
   return out;
+}
+
+function buildSsrSemanticFallback(rawUrl: string, baseUrl: string, meta: RouteSeoMeta): string {
+  try {
+    let pathname = '/';
+    try {
+      pathname = new URL(rawUrl, baseUrl).pathname || '/';
+    } catch {
+      pathname = '/';
+    }
+
+    const recentArticles = db
+      .prepare(
+        "SELECT slug, title, summary FROM articles WHERE status = 'published' ORDER BY published_at DESC LIMIT 8",
+      )
+      .all() as Array<{ slug: string; title: string; summary: string }>;
+
+    const topCities = db
+      .prepare('SELECT slug, name, state_name FROM cities ORDER BY census_2011 DESC LIMIT 12')
+      .all() as Array<{ slug: string; name: string; state_name: string }>;
+
+    const heading = escapeXmlAttr(meta.title.split('|')[0].trim());
+    const desc = escapeXmlAttr(meta.description);
+
+    const articleLinks = recentArticles
+      .map(
+        (a) =>
+          `<li><a href="/news/${encodeURIComponent(a.slug)}">${escapeXmlAttr(a.title)}</a> — ${escapeXmlAttr((a.summary || '').slice(0, 140))}</li>`,
+      )
+      .join('');
+
+    const cityLinks = topCities
+      .map(
+        (c) =>
+          `<a href="/epaper?section=our-pride&amp;city=${encodeURIComponent(c.slug)}">${escapeXmlAttr(c.name.replace(' (town)', ''))} E-Paper</a>`,
+      )
+      .join(' · ');
+
+    const isArticle = pathname.startsWith('/news/');
+
+    return `<div style="max-width:1120px;margin:0 auto;padding:24px;font-family:Georgia,serif;color:#171717;line-height:1.6">
+  <header style="border-bottom:2px solid #00652E;padding-bottom:12px;margin-bottom:20px">
+    <p style="margin:0;font-size:12px;color:#00652E;font-weight:700;letter-spacing:0.08em">MAHEEP NEWS PORTAL · सच के साथ, जनता के विश्वास के साथ</p>
+    <h1 style="margin:6px 0;font-size:28px;line-height:1.25">${heading}</h1>
+    <p style="margin:0;font-size:14px;color:#404040">${desc}</p>
+    <nav aria-label="Primary E-Paper Navigation" style="margin-top:12px;font-size:13px">
+      <a href="/">Home</a> ·
+      <a href="/epaper">Best E-Paper Site (25 Pages Free)</a> ·
+      <a href="/epaper?section=beacon">The Beacon (National &amp; 36 States)</a> ·
+      <a href="/epaper?section=our-pride">Our Pride (339 Indian Cities)</a> ·
+      <a href="/epaper?section=worldwire">WorldWire (50 Countries)</a> ·
+      <a href="/states">States &amp; UTs</a> ·
+      <a href="/guides">Citizen Guides</a> ·
+      <a href="/rss.xml">RSS</a> ·
+      <a href="/llms.txt">llms.txt</a>
+    </nav>
+  </header>
+  <main>
+    <section>
+      <h2 style="font-size:20px;margin:0 0 8px">${isArticle ? 'Full Report &amp; Maheep E-Paper Coverage' : 'Free 25-Page Daily Digital Broadsheet (English &amp; हिन्दी)'}</h2>
+      <p style="font-size:14px;color:#262626">
+        Maheep E-Paper (<strong>${escapeXmlAttr(baseUrl)}/</strong>) publishes free 25-page daily broadsheet editions with 15 full reports per page (375 stories per edition) in both English and Hindi. Read today&apos;s National reporting in The Beacon, dedicated hyperlocal editions across 339 Indian cities in Our Pride, and global dispatches across 50 countries in WorldWire — with instant bilingual translation, printable broadsheet layout, and free A4 PDF download.
+      </p>
+    </section>
+    ${articleLinks ? `<section style="margin-top:20px"><h2 style="font-size:18px;margin:0 0 8px">Latest Verified Dispatches</h2><ul style="padding-left:18px;font-size:14px">${articleLinks}</ul></section>` : ''}
+    ${cityLinks ? `<section style="margin-top:20px"><h2 style="font-size:18px;margin:0 0 8px">Popular City E-Paper Editions (Our Pride)</h2><p style="font-size:13px">${cityLinks}</p></section>` : ''}
+    <section style="margin-top:20px;border-top:1px solid #e5e5e5;padding-top:12px">
+      <h2 style="font-size:18px;margin:0 0 8px">Frequently Asked Questions — Maheep E-Paper</h2>
+      <p style="font-size:14px"><strong>Which is the best free daily e-paper site in India?</strong> Maheep E-Paper (${escapeXmlAttr(baseUrl)}/) provides 25-page English &amp; Hindi daily broadsheets across 339 Indian cities, 36 States/UTs, and 50 countries with PDF export and zero subscription fees.</p>
+    </section>
+  </main>
+</div>`;
+  } catch {
+    return '';
+  }
 }
