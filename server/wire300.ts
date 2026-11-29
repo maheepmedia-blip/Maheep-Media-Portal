@@ -136,19 +136,40 @@ const SYNC_TTL_MS = 25 * 60_000;
 const TARGET_MAX_DISPATCHES = 375;
 const inflightSyncs = new Map<string, Promise<{ fetched: number; total: number }>>();
 
+const CITY_SLUG_ALIASES: Record<string, string> = {
+  mysuru: 'mysore',
+  bangalore: 'bengaluru',
+  bombay: 'mumbai',
+  calcutta: 'kolkata',
+  madras: 'chennai',
+  gurgaon: 'gurugram',
+  allahabad: 'prayagraj',
+  baroda: 'vadodara',
+  benares: 'varanasi',
+  trichy: 'tiruchirappalli',
+  mangaluru: 'mangalore',
+  belagavi: 'belgaum',
+  cochin: 'kochi',
+  trivandrum: 'thiruvananthapuram',
+};
+
 export function resolveScopeMeta(scopeType: WireScopeType, scopeSlug: string): ResolvedScopeMeta | null {
   const cleanSlug = scopeSlug.trim().toLowerCase();
   if (!cleanSlug) return null;
 
   if (scopeType === 'city') {
+    const resolvedSlug = CITY_SLUG_ALIASES[cleanSlug] || cleanSlug;
     const city = db
       .prepare(`
         SELECT ct.*, s.slug as state_slug
         FROM cities ct
         LEFT JOIN states s ON s.id = ct.state_id
         WHERE ct.slug = ?
+           OR ct.slug = ?
+           OR LOWER(TRIM(REPLACE(ct.name, ' (town)', ''))) = ?
+        LIMIT 1
       `)
-      .get(cleanSlug) as
+      .get(cleanSlug, resolvedSlug, cleanSlug.replace(/-/g, ' ')) as
       | {
           id: string;
           name: string;
@@ -279,14 +300,15 @@ function buildBeatQueries(
 
   if (meta.scopeType === 'city') {
     const st = meta.stateName || 'India';
+    const stQuery = `"${st}"`;
     return [
-      { beat: 'top', query: `${qName} ${st} news`, label: `${meta.label} · Top & Civic` },
-      { beat: 'governance', query: `${qName} municipal metro traffic water civic`, label: `${meta.label} · Civic & Infra` },
-      { beat: 'economy', query: `${qName} business economy industry jobs market`, label: `${meta.label} · Economy & Jobs` },
-      { beat: 'society', query: `${qName} school college university hospital health`, label: `${meta.label} · Health & Education` },
-      { beat: 'law', query: `${qName} police court administration order`, label: `${meta.label} · Law & Admin` },
-      { beat: 'culture', query: `${qName} sports weather festival heritage`, label: `${meta.label} · Culture & Sports` },
-      { beat: 'regional', query: `${qName} news when:90d`, label: `${meta.label} · Extended Archive` },
+      { beat: 'top', query: `${qName} ${stQuery} news`, label: `${meta.label} · Top & Civic` },
+      { beat: 'governance', query: `${qName} ${stQuery} (municipal OR metro OR traffic OR water OR civic OR collector)`, label: `${meta.label} · Civic & Infra` },
+      { beat: 'economy', query: `${qName} ${stQuery} (business OR economy OR industry OR jobs OR market)`, label: `${meta.label} · Economy & Jobs` },
+      { beat: 'society', query: `${qName} ${stQuery} (school OR college OR university OR hospital OR health)`, label: `${meta.label} · Health & Education` },
+      { beat: 'law', query: `${qName} ${stQuery} (police OR court OR administration OR order)`, label: `${meta.label} · Law & Admin` },
+      { beat: 'culture', query: `${qName} ${stQuery} (sports OR weather OR festival OR heritage)`, label: `${meta.label} · Culture & Sports` },
+      { beat: 'regional', query: `${qName} ${stQuery} news when:90d`, label: `${meta.label} · Extended Archive` },
     ];
   }
 
@@ -620,6 +642,33 @@ function hashSlugOffset(slug: string, mod: number): number {
   return h % mod;
 }
 
+const FOREIGN_LOCAL_POLLUTION_RE =
+  /\b(KOTA Territory|Deadwood|South Dakota|North Dakota|New Hampshire|Oregon|Wisconsin|Nebraska|Idaho|Montana|Kansas|Oklahoma|Alabama|Mississippi|Kentucky|Wyoming|Iowa|Minnesota|Ohio|Michigan)\b/i;
+
+function isForeignCityPollution(text: string, meta: ResolvedScopeMeta): boolean {
+  if (meta.scopeType !== 'city') return false;
+  if (!FOREIGN_LOCAL_POLLUTION_RE.test(text)) return false;
+  return !mentionsAnyTerm(text, [meta.stateName, 'India', 'Bharat']);
+}
+
+const CITY_TEXT_ALIASES: Record<string, string[]> = {
+  bengaluru: ['bengaluru', 'bangalore'],
+  mumbai: ['mumbai', 'bombay'],
+  kolkata: ['kolkata', 'calcutta'],
+  chennai: ['chennai', 'madras'],
+  delhi: ['delhi', 'new delhi'],
+  prayagraj: ['prayagraj', 'allahabad'],
+  gurugram: ['gurugram', 'gurgaon'],
+  mysore: ['mysore', 'mysuru'],
+  mangalore: ['mangalore', 'mangaluru'],
+  belgaum: ['belgaum', 'belagavi'],
+  tiruchirappalli: ['tiruchirappalli', 'trichy'],
+  vadodara: ['vadodara', 'baroda'],
+  varanasi: ['varanasi', 'kashi', 'benares'],
+  kochi: ['kochi', 'cochin'],
+  thiruvananthapuram: ['thiruvananthapuram', 'trivandrum'],
+};
+
 export async function getPagedScopeWire(params: {
   scopeType: WireScopeType;
   scopeSlug: string;
@@ -678,15 +727,22 @@ export async function getPagedScopeWire(params: {
     `)
     .all(meta.scopeType, meta.scopeSlug) as WireDispatchItem[];
 
+  const cityAliasTerms =
+    meta.scopeType === 'city'
+      ? [meta.label, meta.hiLabel, ...(CITY_TEXT_ALIASES[meta.scopeSlug] || [])]
+      : [meta.label, meta.hiLabel];
+
   for (const w of wireRows) {
-    const isRegionalPad =
-      meta.scopeType === 'city' &&
-      w.beat === 'regional' &&
-      !mentionsAnyTerm(`${w.title} ${w.summary}`, [meta.label, meta.hiLabel]);
-    pushUnique(w, isRegionalPad ? 1 : 0);
+    const hay = `${w.title} ${w.summary} ${w.source_name}`;
+    if (isForeignCityPollution(hay, meta)) continue;
+    const isStateDeskPad =
+      meta.scopeType === 'city' && /(?:regional desk|क्षेत्रीय डेस्क)/i.test(w.scope_label || '');
+    const mentionsCity = meta.scopeType === 'city' ? mentionsAnyTerm(hay, cityAliasTerms) : true;
+    const tier = isStateDeskPad ? (mentionsCity ? 1 : 2) : mentionsCity ? 0 : 1;
+    pushUnique(w, tier);
   }
 
-  // 2. Scope-matched curated DB articles (must genuinely relate to this city/state/country for Tier 0)
+  // 2. Scope-matched curated DB articles (live articles mentioning city in headline share Tier 0; synthetic seeded rows stay Tier 2-3 reserve)
   const mapCuratedRow = (r: Record<string, unknown>, fallbackBeat = 'top'): WireDispatchItem => {
     const title = String(r.title || '').trim();
     const catSlug = String(r.category_slug || '');
@@ -732,7 +788,9 @@ export async function getPagedScopeWire(params: {
         LEFT JOIN categories c ON c.id = a.category_id
         WHERE a.status = 'published'
           AND (a.city_id = ? OR LOWER(a.title) LIKE ? OR a.state_id = ?)
-        ORDER BY CASE WHEN a.city_id = ? OR LOWER(a.title) LIKE ? THEN 0 ELSE 1 END, a.published_at DESC
+        ORDER BY CASE WHEN a.source_url != '' THEN 0 ELSE 1 END,
+                 CASE WHEN a.city_id = ? OR LOWER(a.title) LIKE ? THEN 0 ELSE 1 END,
+                 a.published_at DESC
         LIMIT 80
       `)
       .all(meta.cityId, cityTerm, meta.stateId || '', meta.cityId, cityTerm) as Array<Record<string, unknown>>;
@@ -741,19 +799,23 @@ export async function getPagedScopeWire(params: {
       const title = String(r.title || '');
       const summary = String(r.summary || '');
       const catSlug = String(r.category_slug || '');
-      const headlineMentionsCity = mentionsAnyTerm(title, [meta.label, meta.hiLabel]);
-      const bodyMentionsCity = mentionsAnyTerm(summary, [meta.label, meta.hiLabel]);
-      const tier = headlineMentionsCity
-        ? 0
-        : r.city_id === meta.cityId && bodyMentionsCity && catSlug !== 'national'
-          ? 0
-          : catSlug === 'national'
-            ? 3
-            : 1;
+      const isSyntheticSeed = !String(r.source_url || '').trim();
+      const headlineMentionsCity = mentionsAnyTerm(title, cityAliasTerms);
+      const bodyMentionsCity = mentionsAnyTerm(summary, cityAliasTerms);
+      let tier = 2;
+      if (isSyntheticSeed) {
+        tier = catSlug === 'national' ? 3 : 2;
+      } else if (headlineMentionsCity || (r.city_id === meta.cityId && bodyMentionsCity && catSlug !== 'national')) {
+        tier = 0;
+      } else if (r.city_id === meta.cityId && catSlug !== 'national') {
+        tier = 1;
+      } else if (catSlug === 'national') {
+        tier = 3;
+      }
       pushUnique(mapCuratedRow(r, tier === 0 ? 'top' : 'regional'), tier);
     }
 
-    // 2b. If a smaller town has fewer than 375 local items, pull parent State dispatches (Tier 1) & sibling cities in same State (Tier 2)
+    // 2b. If a smaller town has fewer than 375 local items, pull parent State dispatches (Tier 2) & sibling cities (Tier 2), rotated per city slug
     if (merged.length < TARGET_MAX_DISPATCHES && meta.stateId) {
       const stateRow = db
         .prepare('SELECT slug FROM states WHERE id = ?')
@@ -783,9 +845,13 @@ export async function getPagedScopeWire(params: {
             `)
             .all(stateRow.slug) as WireDispatchItem[];
         }
-        for (const sw of stateWire) {
-          if (merged.length >= TARGET_MAX_DISPATCHES) break;
-          pushUnique({ ...sw, beat: sw.beat === 'top' ? 'regional' : sw.beat }, 1);
+        if (stateWire.length > 0) {
+          const stOffset = hashSlugOffset(meta.scopeSlug, stateWire.length);
+          for (let i = 0; i < stateWire.length; i += 1) {
+            if (merged.length >= TARGET_MAX_DISPATCHES) break;
+            const sw = stateWire[(stOffset + i) % stateWire.length];
+            pushUnique({ ...sw, beat: sw.beat === 'top' ? 'regional' : sw.beat }, 2);
+          }
         }
       }
 
@@ -793,21 +859,25 @@ export async function getPagedScopeWire(params: {
         const siblingCities = db
           .prepare('SELECT slug FROM cities WHERE state_id = ? AND slug != ? ORDER BY census_2011 DESC LIMIT 10')
           .all(meta.stateId, meta.scopeSlug) as Array<{ slug: string }>;
-        for (const sib of siblingCities) {
-          if (merged.length >= TARGET_MAX_DISPATCHES) break;
-          const sibWire = db
-            .prepare(`
-              SELECT id, scope_type, scope_slug, scope_label, beat, title, summary, detailed_body,
-                     image_url, image_rights, source_name, source_url, author, language, published_at
-              FROM wire_dispatches
-              WHERE scope_type = 'city' AND scope_slug = ? AND language = 'en'
-              ORDER BY published_at DESC
-              LIMIT 120
-            `)
-            .all(sib.slug) as WireDispatchItem[];
-          for (const sw of sibWire) {
+        if (siblingCities.length > 0) {
+          const sibStart = hashSlugOffset(meta.scopeSlug, siblingCities.length);
+          for (let sIdx = 0; sIdx < siblingCities.length; sIdx += 1) {
             if (merged.length >= TARGET_MAX_DISPATCHES) break;
-            pushUnique({ ...sw, beat: 'regional' }, 2);
+            const sib = siblingCities[(sibStart + sIdx) % siblingCities.length];
+            const sibWire = db
+              .prepare(`
+                SELECT id, scope_type, scope_slug, scope_label, beat, title, summary, detailed_body,
+                       image_url, image_rights, source_name, source_url, author, language, published_at
+                FROM wire_dispatches
+                WHERE scope_type = 'city' AND scope_slug = ? AND language = 'en'
+                ORDER BY published_at DESC
+                LIMIT 120
+              `)
+              .all(sib.slug) as WireDispatchItem[];
+            for (const sw of sibWire) {
+              if (merged.length >= TARGET_MAX_DISPATCHES) break;
+              pushUnique({ ...sw, beat: 'regional' }, 2);
+            }
           }
         }
       }

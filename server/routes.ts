@@ -1018,9 +1018,56 @@ ${itemsXml}
     const targetLang: 'all' | 'en' | 'hi' =
       req.query.lang === 'hi' || req.query.lang === 'en' ? req.query.lang : 'all';
 
-    const rawArticle = db
+    let rawArticle = db
       .prepare(`${ARTICLE_SELECT} WHERE a.slug = ? AND a.status = 'published'`)
       .get(slug) as Record<string, unknown> | undefined;
+
+    if (!rawArticle && slug.startsWith('wd-')) {
+      const wireDetail = await getExpandedDispatchDetail(slug, targetLang);
+      if (wireDetail) {
+        const wireRow = db.prepare('SELECT * FROM wire_dispatches WHERE id = ?').get(slug) as
+          | Record<string, unknown>
+          | undefined;
+        const relatedWire = wireRow
+          ? (db
+              .prepare(`
+                SELECT id, id as slug, title, summary, image_url, image_rights, source_name, author, published_at,
+                       scope_label as category_name, 'state' as category_slug
+                FROM wire_dispatches
+                WHERE scope_type = ? AND scope_slug = ? AND id != ? AND language = 'en'
+                ORDER BY published_at DESC LIMIT 4
+              `)
+              .all(wireRow.scope_type, wireRow.scope_slug, slug) as TranslatableNewsItem[])
+          : [];
+        const related =
+          targetLang === 'hi' || targetLang === 'en'
+            ? await translateNewsItems(relatedWire, targetLang, { translateBody: false, maxLive: 4 })
+            : relatedWire;
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({
+          article: {
+            id: wireDetail.id,
+            slug: wireDetail.id,
+            title: wireDetail.title,
+            summary: wireDetail.summary,
+            content: wireDetail.paragraphs.join('\n\n'),
+            image_url: wireDetail.imageUrl,
+            image_rights: wireDetail.imageRights,
+            source_name: wireDetail.sourceName,
+            source_url: wireDetail.sourceUrl,
+            author: wireDetail.author,
+            language: targetLang === 'hi' ? 'hi' : 'en',
+            published_at: wireDetail.publishedAt,
+            category_name: wireDetail.scopeLabel,
+            category_slug: 'state',
+            views: 1,
+          },
+          related,
+          comments: [],
+        });
+        return;
+      }
+    }
 
     if (!rawArticle) {
       res.status(404).json({ error: 'Article not found.' });
@@ -1290,6 +1337,53 @@ ${itemsXml}
 
     let recentCityArticles = recentCityRaw.filter((a) => !excludeIds.has(String(a.id || '')));
     for (const a of recentCityArticles) excludeIds.add(String(a.id || ''));
+
+    // Supplement with live city wire_dispatches if articles table has < 8 stories for this city
+    if (cityArticles.length + recentCityArticles.length < 8) {
+      const cleanCityName = city.name.replace(/\s*\(town\)/i, '').trim().toLowerCase();
+      const wireCityRows = db
+        .prepare(`
+          SELECT id, scope_label, beat, title, summary, detailed_body, image_url, image_rights,
+                 source_name, source_url, author, language, published_at
+          FROM wire_dispatches
+          WHERE scope_type = 'city' AND scope_slug = ? AND language = 'en'
+            AND scope_label NOT LIKE '%Regional Desk%'
+            AND scope_label NOT LIKE '%क्षेत्रीय डेस्क%'
+          ORDER BY CASE WHEN LOWER(title) LIKE ? THEN 0 ELSE 1 END, published_at DESC
+          LIMIT 16
+        `)
+        .all(city.slug, `%${cleanCityName}%`) as Array<Record<string, unknown>>;
+
+      const seenTitles = new Set(
+        [...cityArticles, ...recentCityArticles].map((x) => String(x.title || '').trim().toLowerCase()),
+      );
+      for (const w of wireCityRows) {
+        if (cityArticles.length + recentCityArticles.length >= 12) break;
+        const wId = String(w.id || '');
+        const wTitle = String(w.title || '').trim();
+        if (!wTitle || excludeIds.has(wId) || seenTitles.has(wTitle.toLowerCase())) continue;
+        excludeIds.add(wId);
+        seenTitles.add(wTitle.toLowerCase());
+        recentCityArticles.push({
+          id: wId,
+          title: wTitle,
+          slug: wId,
+          summary: String(w.summary || wTitle),
+          content: String(w.detailed_body || w.summary || wTitle),
+          image_url: String(w.image_url || ''),
+          image_rights: String(w.image_rights || ''),
+          source_name: String(w.source_name || `${city.name} Wire`),
+          source_url: String(w.source_url || ''),
+          author: String(w.author || w.source_name || 'Local Bureau'),
+          language: String(w.language || 'en'),
+          published_at: String(w.published_at || new Date().toISOString()),
+          city_name: city.name,
+          state_name: city.state_name,
+          category_name: `Our Pride · ${city.name.replace(/\s*\(town\)/i, '')}`,
+          category_slug: 'state',
+        } as unknown as TranslatableNewsItem);
+      }
+    }
 
     let stateArticles: TranslatableNewsItem[] = [];
     if (city.state_id) {

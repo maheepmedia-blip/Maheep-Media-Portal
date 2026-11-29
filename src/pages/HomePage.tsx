@@ -168,18 +168,44 @@ export function HomePage() {
       ...(cityPride.recentCityArticles || []),
       ...(cityPride.stateArticles || []),
     ]) {
-      if (item?.id && !seen.has(item.id)) {
-        seen.add(item.id);
+      const key = item?.id || item?.title;
+      if (key && !seen.has(key)) {
+        seen.add(key);
         combined.push(item);
       }
     }
     return combined;
   })();
 
-  const effectiveFeatured =
-    (data?.featured || []).length > 0 ? data!.featured : cityFallbackPool.slice(0, 4);
-  const effectiveLatest =
-    (data?.latest || []).length > 0 ? data!.latest : cityFallbackPool;
+  const mergedCityFeed = (() => {
+    if (!(selectedEdition === 'local' && selectedLocalCity)) return null;
+    const seenIds = new Set<string>();
+    const seenTitles = new Set<string>();
+    const out: Article[] = [];
+    const pushArt = (a: Article) => {
+      if (!a?.title) return;
+      const tKey = a.title.trim().toLowerCase();
+      if ((a.id && seenIds.has(a.id)) || seenTitles.has(tKey)) return;
+      if (a.id) seenIds.add(a.id);
+      seenTitles.add(tKey);
+      out.push(a);
+    };
+    for (const a of cityFallbackPool) pushArt(a);
+    for (const a of data?.featured || []) pushArt(a);
+    for (const a of data?.latest || []) pushArt(a);
+    return out;
+  })();
+
+  const effectiveFeatured = mergedCityFeed
+    ? mergedCityFeed.slice(0, 6)
+    : (data?.featured || []).length > 0
+      ? data!.featured
+      : cityFallbackPool.slice(0, 4);
+  const effectiveLatest = mergedCityFeed
+    ? mergedCityFeed
+    : (data?.latest || []).length > 0
+      ? data!.latest
+      : cityFallbackPool;
 
   const leadArticle = effectiveFeatured[0] || effectiveLatest[0];
   const secondaryFeatured = effectiveFeatured.slice(1, 4);

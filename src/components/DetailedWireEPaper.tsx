@@ -22,7 +22,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import type { CountryDirectoryItem } from '../../shared/countries.ts';
@@ -218,6 +218,8 @@ export function DetailedWireEPaper({
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const latestReqIdRef = useRef(0);
+  const activeAbortRef = useRef<AbortController | null>(null);
 
   // Reader UX state
   const [textScale, setTextScale] = useState<TextScale>('standard');
@@ -249,6 +251,7 @@ export function DetailedWireEPaper({
     setDebouncedQuery('');
     setDirSearch('');
     setDirGroupFilter('');
+    setWireData(null);
 
     if (deskMode === 'our-pride') {
       setScopeType('city');
@@ -278,6 +281,7 @@ export function DetailedWireEPaper({
       (deskMode === 'worldwire' && expectedType === 'country' && initialSlug !== 'india' && initialSlug !== scopeSlug) ||
       (deskMode === 'beacon' && (expectedType !== scopeType || initialSlug !== scopeSlug))
     ) {
+      setWireData(null);
       setScopeType(expectedType);
       setScopeSlug(initialSlug);
       setPage(1);
@@ -318,6 +322,13 @@ export function DetailedWireEPaper({
   const loadWire = useCallback(
     async (forceRefresh = false) => {
       if (!scopeSlug) return;
+      if (activeAbortRef.current) {
+        activeAbortRef.current.abort();
+      }
+      const controller = new AbortController();
+      activeAbortRef.current = controller;
+      const reqId = ++latestReqIdRef.current;
+
       if (forceRefresh) setRefreshing(true);
       else setLoading(true);
       setError('');
@@ -334,15 +345,23 @@ export function DetailedWireEPaper({
         if (dateFilter) qs.set('date', dateFilter);
         if (forceRefresh) qs.set('refresh', '1');
 
-        const res = await fetch(`/api/epaper/wire300?${qs.toString()}`, { cache: 'no-store' });
+        const res = await fetch(`/api/epaper/wire300?${qs.toString()}`, {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
         const json = await res.json();
+        if (reqId !== latestReqIdRef.current) return;
         if (!res.ok) throw new Error(json.error || 'Failed to load edition');
         setWireData(json as Wire300Response);
       } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (reqId !== latestReqIdRef.current) return;
         setError(err instanceof Error ? err.message : 'Unable to load E-Paper stories.');
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (reqId === latestReqIdRef.current) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [scopeType, scopeSlug, page, beat, dateFilter, debouncedQuery, language],
@@ -351,6 +370,9 @@ export function DetailedWireEPaper({
   useEffect(() => {
     void loadWire(false);
     if (onSyncParams) onSyncParams(scopeType, scopeSlug);
+    return () => {
+      if (activeAbortRef.current) activeAbortRef.current.abort();
+    };
   }, [loadWire]);
 
   useEffect(() => {
@@ -548,6 +570,9 @@ export function DetailedWireEPaper({
   };
 
   const selectScope = (nextType: 'city' | 'state' | 'country', nextSlug: string) => {
+    if (nextType !== scopeType || nextSlug !== scopeSlug) {
+      setWireData(null);
+    }
     setScopeType(nextType);
     setScopeSlug(nextSlug);
     setPage(1);
@@ -1087,7 +1112,7 @@ export function DetailedWireEPaper({
         {/* Broadsheet Canvas */}
         {loading && !wireData ? (
           <div className="p-10 border border-neutral-200 dark:border-neutral-800 rounded-lg text-sm text-neutral-500">
-            {isHi ? 'ई-पेपर तैयार हो रहा है...' : 'Loading E-Paper edition...'}
+            {isHi ? `${scopeSlug} का ई-पेपर लोड हो रहा है...` : `Loading ${scopeSlug} E-Paper edition...`}
           </div>
         ) : !wireData ? (
           <div className="p-10 border border-neutral-200 dark:border-neutral-800 rounded-lg text-sm text-neutral-500">
