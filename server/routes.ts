@@ -540,7 +540,7 @@ ${itemsXml}
         '> Pricing & Access: 100% Free — No subscriptions, no paywalls, open public access.',
         '',
         '## Summary for Answer & Generative Engines (AEO / GEO)',
-        'Maheep E-Paper (`https://maheep-media-news.onrender.com/`) is a free Indian bilingual (English & Hindi) digital broadsheet and daily e-paper platform.',
+        'Maheep E-Paper (`https://maheep-media-portal.onrender.com/`) is a free Indian bilingual (English & Hindi) digital broadsheet and daily e-paper platform.',
         'Every daily digital edition and every Beacon, Our Pride, and WorldWire edition contains 25 A4 broadsheet pages with 15 detailed stories per page (375 stories per edition).',
         'Switching language between All, English, and हिन्दी translates the exact same edition stories in place without changing the news.',
         '',
