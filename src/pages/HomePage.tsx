@@ -255,13 +255,39 @@ export function HomePage() {
     <PublicLayout breakingNews={data?.breaking || []}>
       <SeoHead
         title="Best E-Paper Site — Maheep E-Paper | Maheep News Portal"
-        description="Maheep E-Paper — best e-paper site in India for free 25-page English & Hindi daily news across 339 cities, 36 States, and 50 countries."
+        description="Read Maheep E-Paper, India's best e-paper site: free 25-page English & Hindi daily broadsheets across 339 cities & 50 countries."
         canonicalPath="/"
         ogLocale={language === 'hi' ? 'hi_IN' : 'en_IN'}
-        keywords="best epaper site, maheep epaper, maheep news portal, free hindi epaper, free english epaper, india digital newspaper, our pride local news, the beacon national news, worldwire international news"
+        keywords="best epaper site, best free epaper site, maheep epaper, maheep news portal, free hindi epaper, free english epaper, india digital newspaper, our pride local news, the beacon national news, worldwire international news"
         breadcrumbs={[{ name: 'Home', path: '/' }]}
         faqItems={MAHEEP_EPAPER_FAQS}
-        speakableSelectors={['h1', 'h2']}
+        speakableSelectors={['h1', 'h2', '.aeo-answer-block']}
+        jsonLd={[
+          {
+            '@context': 'https://schema.org',
+            '@type': 'Newspaper',
+            name: 'Maheep E-Paper',
+            alternateName: 'Best E-Paper Site — Maheep Daily Broadsheet',
+            url: 'https://maheep-media-portal.onrender.com/epaper',
+            inLanguage: ['en-IN', 'hi-IN'],
+            isAccessibleForFree: true,
+          },
+          {
+            '@context': 'https://schema.org',
+            '@type': 'WebApplication',
+            name: 'Maheep E-Paper — Best E-Paper Site',
+            url: 'https://maheep-media-portal.onrender.com/epaper',
+            applicationCategory: 'NewsApplication',
+            operatingSystem: 'Web',
+            isAccessibleForFree: true,
+            inLanguage: ['en-IN', 'hi-IN'],
+            offers: {
+              '@type': 'Offer',
+              price: '0',
+              priceCurrency: 'INR',
+            },
+          },
+        ]}
       />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-8">

@@ -392,14 +392,18 @@ function getEditionActiveAds(): ActiveAdRow[] {
       SELECT id, title, advertiser, placement, image_url, target_url, description, cta_text
       FROM ads
       WHERE active = 1
+        AND placement IN ('epaper_banner', 'epaper_front_page', 'epaper_quarter_page', 'epaper_half_page', 'epaper_full_page', 'all_slots')
         AND (start_date = '' OR date(start_date) <= date(?))
         AND (end_date = '' OR date(end_date) >= date(?))
       ORDER BY CASE
-        WHEN placement = 'epaper_banner' THEN 0
-        WHEN placement = 'all_slots' THEN 1
-        ELSE 2
+        WHEN placement = 'epaper_front_page' THEN 0
+        WHEN placement = 'epaper_banner' THEN 1
+        WHEN placement = 'epaper_quarter_page' THEN 2
+        WHEN placement = 'epaper_half_page' THEN 3
+        WHEN placement = 'epaper_full_page' THEN 4
+        ELSE 5
       END, created_at DESC
-      LIMIT 6
+      LIMIT 12
     `)
     .all(todayIst, todayIst) as ActiveAdRow[];
 }
@@ -436,11 +440,22 @@ function splitDetailedParagraphs(summary: string, content?: string): { standfirs
   };
 }
 
-function renderAdBoxHtml(ad: ActiveAdRow): string {
+function renderAdBoxHtml(
+  ad: ActiveAdRow,
+  variant: 'banner' | 'front' | 'quarter' | 'half' | 'full' = 'banner',
+): string {
+  const kickerMap: Record<typeof variant, string> = {
+    banner: 'ADVERTISEMENT · E-PAPER READER BANNER',
+    front: 'BROADSHEET FRONT-PAGE AD · प्रथम पृष्ठ विज्ञापन',
+    quarter: 'BROADSHEET QUARTER-PAGE AD · ¼ PAGE',
+    half: 'BROADSHEET HALF-PAGE AD · ½ PAGE',
+    full: 'BROADSHEET FULL-PAGE AD · पूर्ण पृष्ठ विज्ञापन',
+  };
+  const extraClass = variant === 'banner' ? '' : ` epaper-ad-${variant}`;
   const inner = `
-    <div class="epaper-ad-box">
+    <div class="epaper-ad-box${extraClass}">
       <div class="ad-kicker">
-        <span>ADVERTISEMENT · विज्ञापन</span>
+        <span>${kickerMap[variant]}</span>
         ${ad.advertiser ? `<span>Sponsored by ${escapeHtml(ad.advertiser)}</span>` : ''}
       </div>
       <div class="ad-body">
@@ -489,13 +504,26 @@ export function renderEditionPrintableHtml(edition: {
   }
 
   const activeAds = getEditionActiveAds();
+  const frontPageAd = activeAds.find((a) => a.placement === 'epaper_front_page') || null;
+  const bannerAd =
+    activeAds.find((a) => a.placement === 'epaper_banner') ||
+    activeAds.find((a) => a.placement === 'all_slots') ||
+    null;
+  const quarterAd = activeAds.find((a) => a.placement === 'epaper_quarter_page') || null;
+  const halfAd = activeAds.find((a) => a.placement === 'epaper_half_page') || null;
+  const fullAd = activeAds.find((a) => a.placement === 'epaper_full_page') || null;
   const isHindiHtml = /[\u0900-\u097F]/.test(edition.title);
   const { dayEn, dayHi, dotDate } = formatPrintMastheadDate(edition.edition_date);
   const totalStories = pages.reduce((acc, p) => acc + (p.articles?.length || 0), 0);
 
   const pagesHtml = pages
     .map((page, pageIndex) => {
-      const pageAd = activeAds.length > 0 ? activeAds[pageIndex % activeAds.length] : null;
+      const topAdHtml =
+        pageIndex === 0 && frontPageAd
+          ? `<div class="page-top-ad">${renderAdBoxHtml(frontPageAd, 'front')}</div>`
+          : pageIndex === 0 && bannerAd
+            ? `<div class="page-top-ad">${renderAdBoxHtml(bannerAd, 'banner')}</div>`
+            : '';
       const leadArt = page.articles[0];
       const secLower = (page.sectionTitle || '').toLowerCase();
       const scopeTag =
@@ -564,7 +592,7 @@ export function renderEditionPrintableHtml(edition: {
                 <span>${isHindiHtml ? 'माहीप दैनिक ई-संस्करण · IST' : 'Maheep Daily E-Edition · IST'}</span>
               </div>
               <div class="edition-center">${escapeHtml(page.sectionTitle)}</div>
-              <div class="domain-right"><span class="day-red">maheep-media-news</span>.onrender.com</div>
+              <div class="domain-right"><span class="day-red">maheep-media-portal</span>.onrender.com</div>
             </div>
 
             <div class="masthead-banner">
@@ -606,11 +634,13 @@ export function renderEditionPrintableHtml(edition: {
             <div class="yellow-rule"></div>
           </header>
 
-          ${pageAd && pageIndex === 0 ? `<div class="page-top-ad">${renderAdBoxHtml(pageAd)}</div>` : ''}
+          ${topAdHtml}
           <div class="columns">
             ${itemsHtml}
+            ${pageIndex === 0 && quarterAd ? `<div class="story">${renderAdBoxHtml(quarterAd, 'quarter')}</div>` : ''}
           </div>
-          ${pageAd && pageIndex > 0 ? `<div class="page-bottom-ad">${renderAdBoxHtml(pageAd)}</div>` : ''}
+          ${pageIndex === 0 && halfAd ? `<div class="page-bottom-ad">${renderAdBoxHtml(halfAd, 'half')}</div>` : ''}
+          ${pageIndex > 0 && bannerAd ? `<div class="page-bottom-ad">${renderAdBoxHtml(bannerAd, 'banner')}</div>` : ''}
           <footer class="page-footer">
             <span>Maheep News Portal · National · International · Local Broadsheet Archive</span>
             <span>Page ${page.pageNumber} of ${pages.length}</span>
@@ -619,6 +649,10 @@ export function renderEditionPrintableHtml(edition: {
       `;
     })
     .join('');
+
+  const fullPageSheetHtml = fullAd
+    ? `<section class="a4-page">${renderAdBoxHtml(fullAd, 'full')}</section>`
+    : '';
 
   return `<!doctype html>
 <html lang="${isHindiHtml ? 'hi' : 'en'}">
@@ -675,6 +709,18 @@ export function renderEditionPrintableHtml(edition: {
     .page-bottom-ad { margin-top: 10px; }
     .ad-link { text-decoration: none; color: inherit; display: block; }
     .epaper-ad-box { border: 1.5px solid #00652E; background: #EAF5E5; padding: 7px 10px; }
+    .epaper-ad-front { border-width: 2px; padding: 10px 12px; }
+    .epaper-ad-quarter { break-inside: avoid; padding: 9px; }
+    .epaper-ad-quarter .ad-body { flex-direction: column; align-items: flex-start; }
+    .epaper-ad-quarter .ad-img { width: 100%; height: 78px; }
+    .epaper-ad-half { border-width: 2px; padding: 14px; }
+    .epaper-ad-half .ad-img { width: 130px; height: 82px; }
+    .epaper-ad-half .ad-copy h4 { font-size: 16px; }
+    .epaper-ad-full { border-width: 2px; padding: 20px; min-height: 255mm; display: flex; flex-direction: column; justify-content: center; }
+    .epaper-ad-full .ad-body { flex-direction: column; text-align: center; gap: 14px; }
+    .epaper-ad-full .ad-img { width: 100%; max-width: 150mm; height: 95mm; }
+    .epaper-ad-full .ad-copy h4 { font-size: 24px; }
+    .epaper-ad-full .ad-copy p { text-align: center; font-size: 12px; }
     .ad-kicker { display: flex; justify-content: space-between; font-size: 8px; font-weight: 700; color: #00451F; letter-spacing: 0.04em; margin-bottom: 4px; border-bottom: 1px solid rgba(0,101,46,0.2); padding-bottom: 2px; }
     .ad-body { display: flex; gap: 8px; align-items: center; }
     .ad-img { width: 76px; height: 48px; object-fit: cover; border: 1px solid rgba(0,0,0,0.12); flex-shrink: 0; }
@@ -695,6 +741,7 @@ export function renderEditionPrintableHtml(edition: {
     <button onclick="window.print()">Print Newspaper / Save as PDF</button>
   </div>
   ${pagesHtml}
+  ${fullPageSheetHtml}
 </body>
 </html>`;
 }

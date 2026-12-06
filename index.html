@@ -6,11 +6,11 @@
     <title>Best E-Paper Site — Maheep E-Paper | Maheep News Portal</title>
     <meta
       name="description"
-      content="Maheep E-Paper — best e-paper site in India for free 25-page English &amp; Hindi daily news across 339 cities, 36 States, and 50 countries."
+      content="Read Maheep E-Paper, India's best e-paper site: free 25-page English &amp; Hindi daily broadsheets across 339 cities &amp; 50 countries."
     />
     <meta
       name="keywords"
-      content="best epaper site, maheep epaper, maheep news portal, free hindi epaper, free english epaper, india digital newspaper, our pride local news, the beacon national news, worldwire international news"
+      content="best epaper site, best free epaper site, maheep epaper, maheep news portal, free hindi epaper, free english epaper, india digital newspaper, our pride local news, the beacon national news, worldwire international news"
     />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="geo.region" content="IN" />
@@ -32,7 +32,7 @@
     <meta property="og:title" content="Best E-Paper Site — Maheep E-Paper | Maheep News Portal" />
     <meta
       property="og:description"
-      content="Read Maheep E-Paper free online — 25-page bilingual English &amp; Hindi daily broadsheet covering all 28 Indian states, 8 UTs, 339 cities, and 50 countries."
+      content="Read Maheep E-Paper, India's best e-paper site: free 25-page English &amp; Hindi daily broadsheets across 339 cities &amp; 50 countries."
     />
     <meta property="og:url" content="https://maheep-media-portal.onrender.com/" />
     <meta property="og:image" content="https://maheep-media-portal.onrender.com/pwa-512x512.png" />
@@ -45,7 +45,7 @@
     <meta name="twitter:title" content="Best E-Paper Site — Maheep E-Paper | Maheep News Portal" />
     <meta
       name="twitter:description"
-      content="Free daily 25-page digital e-paper in English and Hindi covering India, 339 cities (Our Pride), 36 States/UTs (The Beacon), and 50 countries (WorldWire)."
+      content="Read Maheep E-Paper, India's best e-paper site: free 25-page English &amp; Hindi daily broadsheets across 339 cities &amp; 50 countries."
     />
     <meta name="twitter:image" content="https://maheep-media-portal.onrender.com/pwa-512x512.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -54,7 +54,7 @@
       href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;0,800;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <script type="application/ld+json">
+    <script id="ssr-route-jsonld" type="application/ld+json">
       {
         "@context": "https://schema.org",
         "@graph": [
@@ -86,6 +86,16 @@
               "target": "https://maheep-media-portal.onrender.com/search?q={search_term_string}",
               "query-input": "required name=search_term_string"
             }
+          },
+          {
+            "@type": "Newspaper",
+            "@id": "https://maheep-media-portal.onrender.com/#newspaper",
+            "name": "Maheep E-Paper",
+            "alternateName": "Best E-Paper Site — Maheep Daily Broadsheet",
+            "url": "https://maheep-media-portal.onrender.com/epaper",
+            "inLanguage": ["en-IN", "hi-IN"],
+            "isAccessibleForFree": true,
+            "publisher": { "@id": "https://maheep-media-portal.onrender.com/#organization" }
           },
           {
             "@type": "WebApplication",
@@ -121,18 +131,26 @@
               },
               {
                 "@type": "Question",
-                "name": "Does Maheep E-Paper support switching between English and Hindi on the exact same news?",
+                "name": "Can I switch between English and Hindi on the exact same e-paper edition?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes. Readers can switch between All, English, and हिन्दी in place on the exact same edition pages, stories, and regional desks without changing the underlying news."
+                  "text": "Yes. Switching between All, English, and हिन्दी translates every headline, summary, and detailed report on the exact same edition pages and city wires without changing the news lineup."
                 }
               },
               {
                 "@type": "Question",
-                "name": "Is Maheep E-Paper free to read and download as PDF?",
+                "name": "How many pages and reports are in each daily Maheep E-Paper?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes, Maheep E-Paper is 100% free with no subscriptions or paywalls, including full A4 PDF export, print mode, audio read-aloud, and archive search."
+                  "text": "Every daily broadsheet and every Beacon, Our Pride, and WorldWire edition spans 25 A4 pages with 15 detailed articles per page (375 stories per edition) across 36 Indian states/UTs, 339 Indian cities, and 50 countries."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I download the daily e-paper as PDF or listen to articles aloud?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Readers can export any daily edition as a clean A4 PDF, switch between Broadsheet Page and Clean Article Mode, enable Sepia or Dark paper themes, and listen to full pages or stories with built-in audio narration."
                 }
               }
             ]

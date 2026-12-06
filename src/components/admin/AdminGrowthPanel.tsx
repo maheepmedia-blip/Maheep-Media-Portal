@@ -242,7 +242,7 @@ export function AdminGrowthPanel({ token, settings, onRefresh }: AdminGrowthPane
     }
   };
 
-  const portalOrigin = stats?.seoHealth?.canonicalUrl || 'https://maheep-media-news.onrender.com';
+  const portalOrigin = stats?.seoHealth?.canonicalUrl || 'https://maheep-media-portal.onrender.com';
 
   const ppcFinalUrl = useMemo(() => {
     const cleanPath = ppcPath.startsWith('/') ? ppcPath : `/${ppcPath}`;

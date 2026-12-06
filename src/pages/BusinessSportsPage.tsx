@@ -58,8 +58,8 @@ export function BusinessSportsPage() {
   return (
     <PublicLayout>
       <SeoHead
-        title="Business & Sports — Maheep News Portal | Economy & Cricket"
-        description="Coverage of Indian economy, markets, banking, startups, personal finance, cricket, hockey, football, badminton, and athletics in English and Hindi."
+        title="Business & Sports News — Maheep E-Paper Portal"
+        description="Follow Indian financial markets, RBI policy, startups, infrastructure, and live cricket & sports news free in English and Hindi."
         canonicalPath={activeTab === 'sports' ? '/business-sports?tab=sports' : '/business-sports'}
         ogLocale={language === 'hi' ? 'hi_IN' : 'en_IN'}
         keywords="india business news, sensex nifty economy, rbi banking news, indian cricket sports news, maheep news portal"

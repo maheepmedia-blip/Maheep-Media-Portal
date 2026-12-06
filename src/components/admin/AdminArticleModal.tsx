@@ -2,6 +2,7 @@ import { Calendar, Eye, History, RotateCcw, Sparkles, Upload, X } from 'lucide-r
 import React, { useEffect, useState } from 'react';
 import type { Article, ArticleRevision, Category, StateItem } from '../../types/news.ts';
 import { formatIndiaDateTime } from '../../utils/date.ts';
+import { parseUploadResponse, prepareImageDataUrlForUpload } from '../../utils/imageUpload.ts';
 
 interface AdminArticleModalProps {
   article: Partial<Article> | null;
@@ -104,17 +105,13 @@ export function AdminArticleModal({
   }, [viewMode, isEdit, article?.id, token]);
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const inputEl = e.currentTarget;
+    const file = inputEl.files?.[0];
     if (!file) return;
     setUploading(true);
     setError('');
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
+      const dataUrl = await prepareImageDataUrlForUpload(file);
       const res = await fetch('/api/admin/upload', {
         method: 'POST',
         headers: {
@@ -123,12 +120,12 @@ export function AdminArticleModal({
         },
         body: JSON.stringify({ dataUrl }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Upload failed');
+      const json = await parseUploadResponse(res);
       setImageUrl(json.url);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Image upload failed');
     } finally {
+      inputEl.value = '';
       setUploading(false);
     }
   };
@@ -565,7 +562,7 @@ export function AdminArticleModal({
                   <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-neutral-300 dark:border-neutral-700 text-xs font-semibold cursor-pointer hover:border-[#00652E]">
                     <Upload className="w-3.5 h-3.5" />
                     {uploading ? '...' : 'Upload'}
-                    <input type="file" accept="image/png,image/jpeg,image/webp" onChange={handleImageUpload} className="hidden" />
+                    <input type="file" accept="image/*" onChange={handleImageUpload} className="hidden" />
                   </label>
                 </div>
               </div>

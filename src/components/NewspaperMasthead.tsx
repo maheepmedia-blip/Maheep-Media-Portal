@@ -166,7 +166,7 @@ export function NewspaperMasthead({
         </div>
 
         <div className="font-bold tracking-tight text-[11px] sm:text-xs">
-          <span className="text-[#DF2525]">maheep-media-news</span>
+          <span className="text-[#DF2525]">maheep-media-portal</span>
           <span className="opacity-75">.onrender.com</span>
         </div>
       </div>

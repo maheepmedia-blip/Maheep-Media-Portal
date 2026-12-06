@@ -180,7 +180,10 @@ export function initDatabase(): void {
       id TEXT PRIMARY KEY,
       title TEXT NOT NULL,
       advertiser TEXT NOT NULL DEFAULT '',
-      placement TEXT NOT NULL CHECK (placement IN ('all_slots', 'header_banner', 'homepage_mid', 'sidebar', 'article_inline', 'epaper_banner')),
+      placement TEXT NOT NULL CHECK (placement IN (
+        'all_slots', 'header_banner', 'homepage_mid', 'sidebar', 'article_inline',
+        'epaper_banner', 'epaper_front_page', 'epaper_quarter_page', 'epaper_half_page', 'epaper_full_page'
+      )),
       image_url TEXT DEFAULT '',
       target_url TEXT DEFAULT '',
       description TEXT DEFAULT '',
@@ -196,6 +199,27 @@ export function initDatabase(): void {
     );
 
     CREATE INDEX IF NOT EXISTS idx_ads_placement_active ON ads(placement, active);
+
+    CREATE TABLE IF NOT EXISTS ad_orders (
+      id TEXT PRIMARY KEY,
+      ad_id TEXT NOT NULL REFERENCES ads(id) ON DELETE CASCADE,
+      advertiser_name TEXT NOT NULL,
+      advertiser_email TEXT NOT NULL,
+      advertiser_phone TEXT DEFAULT '',
+      placement TEXT NOT NULL,
+      start_date TEXT NOT NULL,
+      end_date TEXT NOT NULL,
+      days INTEGER NOT NULL,
+      daily_rate_inr INTEGER NOT NULL DEFAULT 200,
+      total_amount_inr INTEGER NOT NULL,
+      payment_method TEXT NOT NULL CHECK (payment_method IN ('card', 'upi', 'netbanking', 'wallet')),
+      payment_method_label TEXT NOT NULL,
+      payment_summary TEXT NOT NULL DEFAULT '',
+      transaction_ref TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'paid' CHECK (status IN ('paid', 'refunded')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_ad_orders_created ON ad_orders(created_at DESC);
 
     CREATE TABLE IF NOT EXISTS wire_dispatches (
       id TEXT PRIMARY KEY,
@@ -539,6 +563,50 @@ export function initDatabase(): void {
 
   db.exec('CREATE INDEX IF NOT EXISTS idx_articles_scheduled ON articles(scheduled_at, unpublish_at)');
   db.exec('CREATE INDEX IF NOT EXISTS idx_articles_city ON articles(city_id)');
+
+  // Upgrade existing ads table CHECK constraint to allow broadsheet placement slots without data loss
+  const adsTableMeta = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'ads'")
+    .get() as { sql?: string } | undefined;
+  if (adsTableMeta?.sql && !adsTableMeta.sql.includes('epaper_front_page')) {
+    const migrateAdsTx = db.transaction(() => {
+      db.exec(`
+        CREATE TABLE ads_migrated (
+          id TEXT PRIMARY KEY,
+          title TEXT NOT NULL,
+          advertiser TEXT NOT NULL DEFAULT '',
+          placement TEXT NOT NULL CHECK (placement IN (
+            'all_slots', 'header_banner', 'homepage_mid', 'sidebar', 'article_inline',
+            'epaper_banner', 'epaper_front_page', 'epaper_quarter_page', 'epaper_half_page', 'epaper_full_page'
+          )),
+          image_url TEXT DEFAULT '',
+          target_url TEXT DEFAULT '',
+          description TEXT DEFAULT '',
+          cta_text TEXT NOT NULL DEFAULT 'Learn More',
+          language TEXT NOT NULL DEFAULT 'all' CHECK (language IN ('all', 'en', 'hi')),
+          active INTEGER NOT NULL DEFAULT 1,
+          start_date TEXT DEFAULT '',
+          end_date TEXT DEFAULT '',
+          impressions INTEGER NOT NULL DEFAULT 0,
+          clicks INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        INSERT INTO ads_migrated (
+          id, title, advertiser, placement, image_url, target_url, description,
+          cta_text, language, active, start_date, end_date, impressions, clicks, created_at, updated_at
+        )
+        SELECT
+          id, title, advertiser, placement, image_url, target_url, description,
+          cta_text, language, active, start_date, end_date, impressions, clicks, created_at, updated_at
+        FROM ads;
+        DROP TABLE ads;
+        ALTER TABLE ads_migrated RENAME TO ads;
+        CREATE INDEX IF NOT EXISTS idx_ads_placement_active ON ads(placement, active);
+      `);
+    });
+    migrateAdsTx();
+  }
 
   seedInitialData();
 }

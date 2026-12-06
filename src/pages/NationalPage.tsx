@@ -37,11 +37,11 @@ export function NationalPage() {
   return (
     <PublicLayout>
       <SeoHead
-        title="National News — Maheep News Portal | Parliament & Policy"
-        description="Coverage of Indian Parliament, public policy, governance, defence, infrastructure, and Supreme Court legal developments in English and Hindi."
+        title="The Beacon · National News — Maheep E-Paper"
+        description="Read verified Indian Parliament, central policy, Supreme Court, and defence dispatches free in English and Hindi on Maheep E-Paper."
         canonicalPath="/national"
         ogLocale={language === 'hi' ? 'hi_IN' : 'en_IN'}
-        keywords="india national news, parliament news india, defence policy india, supreme court news, maheep news portal"
+        keywords="india national news, parliament news india, defence policy india, supreme court news, maheep epaper"
         breadcrumbs={[
           { name: 'Home', path: '/' },
           { name: 'National', path: '/national' },

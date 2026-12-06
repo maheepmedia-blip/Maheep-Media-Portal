@@ -38,13 +38,17 @@ export function AuthorPage() {
   return (
     <PublicLayout>
       <SeoHead
-        title={author ? `${author.name} — Maheep News Portal` : 'Editorial Team & Journalists — Maheep News Portal'}
+        title={author ? `${author.name} — Maheep News Portal` : 'Editorial Desks & Journalists — Maheep E-Paper'}
         description={
           author
             ? author.bio || `${author.role_title} covering ${author.beat} at Maheep News Portal.`
-            : 'Meet the journalists, correspondents, and editorial desks behind Maheep News Portal.'
+            : 'Meet the journalists, regional bureaus, and fact-check desks behind Maheep E-Paper across India’s 339 cities and 36 States/UTs.'
         }
         canonicalPath={slug ? `/author/${slug}` : '/authors'}
+        breadcrumbs={[
+          { name: 'Home', path: '/' },
+          { name: 'Editorial Desks', path: '/authors' },
+        ]}
       />
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">

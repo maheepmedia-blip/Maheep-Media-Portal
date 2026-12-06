@@ -200,7 +200,11 @@ export type AdPlacement =
   | 'homepage_mid'
   | 'sidebar'
   | 'article_inline'
-  | 'epaper_banner';
+  | 'epaper_banner'
+  | 'epaper_front_page'
+  | 'epaper_quarter_page'
+  | 'epaper_half_page'
+  | 'epaper_full_page';
 
 export interface Advertisement {
   id: string;
@@ -219,6 +223,34 @@ export interface Advertisement {
   clicks: number;
   created_at: string;
   updated_at: string;
+}
+
+export type AdPaymentMethod = 'card' | 'upi' | 'netbanking' | 'wallet';
+
+export interface AdPaymentOption {
+  id: AdPaymentMethod;
+  label: string;
+  englishSubtitle: string;
+}
+
+export interface AdOrderRecord {
+  id: string;
+  ad_id: string;
+  advertiser_name: string;
+  advertiser_email: string;
+  advertiser_phone: string;
+  placement: AdPlacement;
+  start_date: string;
+  end_date: string;
+  days: number;
+  daily_rate_inr: number;
+  total_amount_inr: number;
+  payment_method: AdPaymentMethod;
+  payment_method_label: string;
+  payment_summary: string;
+  transaction_ref: string;
+  status: 'paid' | 'refunded';
+  created_at: string;
 }
 
 export interface BackupEntry {

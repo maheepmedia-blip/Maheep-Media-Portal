@@ -140,7 +140,7 @@ export function downloadEditionPdf(
     );
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(223, 37, 37);
-    doc.text('maheep-media-news.onrender.com', pageWidth - margin, 10.5, { align: 'right' });
+    doc.text('maheep-media-portal.onrender.com', pageWidth - margin, 10.5, { align: 'right' });
 
     // Main emerald green nameplate + right golden ear panel
     const earWidth = 48;
@@ -208,46 +208,80 @@ export function downloadEditionPdf(
     return y + 5.5;
   };
 
-  const drawAdBox = (ad: Advertisement, startY: number): number => {
+  const epaperAds = ads.filter((a) =>
+    [
+      'epaper_banner',
+      'epaper_front_page',
+      'epaper_quarter_page',
+      'epaper_half_page',
+      'epaper_full_page',
+      'all_slots',
+    ].includes(a.placement),
+  );
+  const frontPageAd = epaperAds.find((a) => a.placement === 'epaper_front_page') || null;
+  const bannerAd =
+    epaperAds.find((a) => a.placement === 'epaper_banner') ||
+    epaperAds.find((a) => a.placement === 'all_slots') ||
+    null;
+  const quarterAd = epaperAds.find((a) => a.placement === 'epaper_quarter_page') || null;
+  const halfAd = epaperAds.find((a) => a.placement === 'epaper_half_page') || null;
+  const fullAd = epaperAds.find((a) => a.placement === 'epaper_full_page') || null;
+
+  const drawAdBox = (
+    ad: Advertisement,
+    startY: number,
+    variant: 'banner' | 'front' | 'quarter' | 'half' = 'banner',
+  ): number => {
     const boxY = startY;
-    const textWidth = contentWidth - 8;
+    const isQuarter = variant === 'quarter';
+    const boxWidth = isQuarter ? Math.floor(contentWidth * 0.5) : contentWidth;
+    const textWidth = boxWidth - 8;
     const titleText = ad.title || 'Sponsored Notice';
     const descText = ad.description || '';
-    const boxHeight = descText ? 23 : 16;
+    const boxHeight = variant === 'half' ? (descText ? 34 : 26) : variant === 'front' ? (descText ? 26 : 19) : descText ? 23 : 16;
 
     doc.setFillColor(234, 245, 229);
     doc.setDrawColor(0, 101, 46);
-    doc.setLineWidth(0.4);
-    doc.rect(margin, boxY, contentWidth, boxHeight, 'FD');
+    doc.setLineWidth(variant === 'front' || variant === 'half' ? 0.6 : 0.4);
+    doc.rect(margin, boxY, boxWidth, boxHeight, 'FD');
+
+    const slotLabel =
+      variant === 'front'
+        ? 'BROADSHEET FRONT-PAGE AD'
+        : variant === 'quarter'
+          ? 'BROADSHEET QUARTER-PAGE AD'
+          : variant === 'half'
+            ? 'BROADSHEET HALF-PAGE AD'
+            : 'E-PAPER READER BANNER';
 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(7);
     doc.setTextColor(0, 69, 31);
     doc.text(
-      `ADVERTISEMENT${ad.advertiser ? ` · SPONSORED BY ${ad.advertiser.toUpperCase()}` : ''}`,
+      `${slotLabel}${ad.advertiser ? ` · ${ad.advertiser.toUpperCase()}` : ''}`,
       margin + 4,
       boxY + 4.5,
     );
 
     if (hasNonLatin(titleText)) {
-      const tImg = renderUnicodeTextToImage(titleText, textWidth, 11, '700', '#111827', '#EAF5E5');
-      doc.addImage(tImg.dataUrl, 'JPEG', margin + 4, boxY + 6, textWidth, Math.min(7, tImg.heightMm));
+      const tImg = renderUnicodeTextToImage(titleText, textWidth, variant === 'half' ? 12.5 : 11, '700', '#111827', '#EAF5E5');
+      doc.addImage(tImg.dataUrl, 'JPEG', margin + 4, boxY + 6, textWidth, Math.min(8, tImg.heightMm));
     } else {
       doc.setFont('times', 'bold');
-      doc.setFontSize(11);
+      doc.setFontSize(variant === 'half' ? 13 : 11);
       doc.setTextColor(17, 24, 39);
-      doc.text(doc.splitTextToSize(titleText, textWidth)[0] || titleText, margin + 4, boxY + 10);
+      doc.text(doc.splitTextToSize(titleText, textWidth)[0] || titleText, margin + 4, boxY + 10.5);
     }
 
     if (descText) {
       if (hasNonLatin(descText)) {
         const dImg = renderUnicodeTextToImage(descText, textWidth, 9, '400', '#374151', '#EAF5E5');
-        doc.addImage(dImg.dataUrl, 'JPEG', margin + 4, boxY + 13, textWidth, Math.min(6, dImg.heightMm));
+        doc.addImage(dImg.dataUrl, 'JPEG', margin + 4, boxY + 14, textWidth, Math.min(8, dImg.heightMm));
       } else {
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(8.5);
         doc.setTextColor(55, 65, 81);
-        doc.text(doc.splitTextToSize(descText, textWidth)[0] || descText, margin + 4, boxY + 15.5);
+        doc.text(doc.splitTextToSize(descText, textWidth)[0] || descText, margin + 4, boxY + 16);
       }
     }
 
@@ -264,8 +298,10 @@ export function downloadEditionPdf(
   pages.forEach((page, pIdx) => {
     let y = drawPageChrome(page.sectionTitle, false);
 
-    if (ads.length > 0 && pIdx === 0) {
-      y = drawAdBox(ads[0], y);
+    if (pIdx === 0 && frontPageAd) {
+      y = drawAdBox(frontPageAd, y, 'front');
+    } else if (pIdx === 0 && bannerAd) {
+      y = drawAdBox(bannerAd, y, 'banner');
     }
 
     for (const art of page.articles) {
@@ -349,10 +385,55 @@ export function downloadEditionPdf(
       y += 5;
     }
 
-    if (ads.length > 0 && pIdx > 0 && y < 245) {
-      drawAdBox(ads[pIdx % ads.length], y);
+    if (pIdx === 0) {
+      if (quarterAd && y < 245) y = drawAdBox(quarterAd, y, 'quarter');
+      if (halfAd && y < 235) drawAdBox(halfAd, y, 'half');
+    } else if (bannerAd && y < 245) {
+      drawAdBox(bannerAd, y, 'banner');
     }
   });
+
+  if (fullAd) {
+    const fy = drawPageChrome('Broadsheet Full-Page Sponsor', false);
+    doc.setFillColor(234, 245, 229);
+    doc.setDrawColor(0, 101, 46);
+    doc.setLineWidth(0.8);
+    doc.rect(margin, fy, contentWidth, 210, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(0, 69, 31);
+    doc.text(
+      `BROADSHEET FULL-PAGE AD${fullAd.advertiser ? ` · SPONSORED BY ${fullAd.advertiser.toUpperCase()}` : ''}`,
+      margin + 8,
+      fy + 12,
+    );
+    if (hasNonLatin(fullAd.title)) {
+      const fTitle = renderUnicodeTextToImage(fullAd.title, contentWidth - 16, 18, '700', '#111827', '#EAF5E5');
+      doc.addImage(fTitle.dataUrl, 'JPEG', margin + 8, fy + 22, contentWidth - 16, Math.min(30, fTitle.heightMm));
+    } else {
+      doc.setFont('times', 'bold');
+      doc.setFontSize(22);
+      doc.setTextColor(17, 24, 39);
+      doc.text(doc.splitTextToSize(fullAd.title, contentWidth - 16), margin + 8, fy + 32);
+    }
+    if (fullAd.description) {
+      if (hasNonLatin(fullAd.description)) {
+        const fDesc = renderUnicodeTextToImage(fullAd.description, contentWidth - 16, 12, '400', '#374151', '#EAF5E5');
+        doc.addImage(fDesc.dataUrl, 'JPEG', margin + 8, fy + 64, contentWidth - 16, Math.min(45, fDesc.heightMm));
+      } else {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(12);
+        doc.setTextColor(55, 65, 81);
+        doc.text(doc.splitTextToSize(fullAd.description, contentWidth - 16), margin + 8, fy + 68);
+      }
+    }
+    if (fullAd.target_url) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.setTextColor(0, 101, 46);
+      doc.text(`${fullAd.cta_text || 'Visit'}: ${fullAd.target_url}`, margin + 8, fy + 198);
+    }
+  }
 
   const safeName = (options?.fileName || `maheep-epaper-${edition.edition_date}`)
     .toLowerCase()

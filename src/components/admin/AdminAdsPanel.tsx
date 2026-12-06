@@ -25,22 +25,15 @@ import {
   fetchAllAdsFromFirestore,
   updateAdInFirestore,
 } from '../../services/adsFirestore.ts';
-import type { AdPlacement, Advertisement } from '../../types/news.ts';
+import { AD_SLOT_CONFIG, DAILY_AD_RATE_INR, EPAPER_PLACEMENTS, WEBSITE_ONLY_PLACEMENTS, getInclusiveDayCount } from '../../constants/ads.ts';
+import type { AdOrderRecord, AdPlacement, Advertisement } from '../../types/news.ts';
+import { parseUploadResponse, prepareImageDataUrlForUpload } from '../../utils/imageUpload.ts';
 
 interface AdminAdsPanelProps {
   token: string;
   ads: Advertisement[];
   onRefresh: () => void;
 }
-
-const PLACEMENT_LABELS: Record<AdPlacement, string> = {
-  all_slots: 'Website & E-Paper (Show Everywhere)',
-  header_banner: 'Homepage Top Leaderboard',
-  homepage_mid: 'Homepage Mid-Page Banner',
-  sidebar: 'Homepage Right Sidebar Card',
-  article_inline: 'Article Page Inline Sponsor',
-  epaper_banner: 'E-Paper Reader & Broadsheet',
-};
 
 export function AdminAdsPanel({ token, ads, onRefresh }: AdminAdsPanelProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -66,7 +59,27 @@ export function AdminAdsPanel({ token, ads, onRefresh }: AdminAdsPanelProps) {
   const [cloudAds, setCloudAds] = useState<Advertisement[]>([]);
   const [cloudSyncing, setCloudSyncing] = useState(false);
   const [cloudStatusMsg, setCloudStatusMsg] = useState('');
+  const [paidOrders, setPaidOrders] = useState<AdOrderRecord[]>([]);
   const hasSyncedOnceRef = useRef(false);
+
+  const loadPaidOrders = useCallback(async () => {
+    if (!token) return;
+    try {
+      const res = await fetch('/api/admin/ad-orders', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const json = await res.json();
+        setPaidOrders(Array.isArray(json.orders) ? json.orders : []);
+      }
+    } catch {
+      // ignore non-fatal order history error
+    }
+  }, [token]);
+
+  useEffect(() => {
+    void loadPaidOrders();
+  }, [loadPaidOrders, ads.length]);
 
   const isVerifiedCloudAdmin = Boolean(
     firebaseUser && firebaseUser.emailVerified && firebaseUser.email === BOOTSTRAP_ADMIN_EMAIL,
@@ -207,17 +220,13 @@ export function AdminAdsPanel({ token, ads, onRefresh }: AdminAdsPanelProps) {
   };
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const inputEl = e.currentTarget;
+    const file = inputEl.files?.[0];
     if (!file) return;
     setUploading(true);
     setError('');
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
+      const dataUrl = await prepareImageDataUrlForUpload(file);
       const res = await fetch('/api/admin/upload', {
         method: 'POST',
         headers: {
@@ -226,12 +235,12 @@ export function AdminAdsPanel({ token, ads, onRefresh }: AdminAdsPanelProps) {
         },
         body: JSON.stringify({ dataUrl }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Upload failed');
+      const json = await parseUploadResponse(res);
       setImageUrl(json.url);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Banner upload failed');
     } finally {
+      inputEl.value = '';
       setUploading(false);
     }
   };
@@ -437,11 +446,20 @@ export function AdminAdsPanel({ token, ads, onRefresh }: AdminAdsPanelProps) {
           <div className="flex items-center gap-2">
             <Megaphone className="w-5 h-5 text-[#00652E]" />
             <div>
-              <h2 className="text-base font-bold">
-                {editingId ? 'Edit Advertisement' : 'Create New Advertisement'}
-              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-bold">
+                  {editingId ? 'Edit Advertisement' : 'Create New Advertisement'}
+                </h2>
+                <span className="px-2 py-0.5 rounded bg-[#EAF5E5] dark:bg-[#00451F]/50 text-[#00451F] dark:text-[#4ade80] text-[10px] font-bold uppercase tracking-wider">
+                  Free Admin Desk Publishing · No Payment Required
+                </span>
+              </div>
               <p className="text-xs text-neutral-500">
-                Publish sponsored banners across Website pages and inside the E-Paper Broadsheet &amp; PDF editions. Active ads automatically appear everywhere if no slot-specific creative overrides them.
+                Publish sponsored banners across Website pages and E-Paper Broadsheet editions directly from Admin Desk at ₹0 charge. Public advertisers booking via{' '}
+                <a href="/advertise" target="_blank" rel="noreferrer" className="text-[#00652E] dark:text-[#4ade80] underline font-semibold">
+                  /advertise
+                </a>{' '}
+                are charged ₹{DAILY_AD_RATE_INR}/day across all placements.
               </p>
             </div>
           </div>
@@ -500,11 +518,23 @@ export function AdminAdsPanel({ token, ads, onRefresh }: AdminAdsPanelProps) {
               onChange={(e) => setPlacement(e.target.value as AdPlacement)}
               className="w-full px-3 py-2 text-xs rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950"
             >
-              {(Object.keys(PLACEMENT_LABELS) as AdPlacement[]).map((key) => (
-                <option key={key} value={key}>
-                  {PLACEMENT_LABELS[key]}
-                </option>
-              ))}
+              <optgroup label={`Website Slots — Public Rate ₹${DAILY_AD_RATE_INR}/day (Free in Admin)`}>
+                {WEBSITE_ONLY_PLACEMENTS.map((key) => (
+                  <option key={key} value={key}>
+                    {AD_SLOT_CONFIG[key].adminLabel}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label={`E-Paper & Broadsheet Slots — Public Rate ₹${DAILY_AD_RATE_INR}/day (Free in Admin)`}>
+                {EPAPER_PLACEMENTS.map((key) => (
+                  <option key={key} value={key}>
+                    {AD_SLOT_CONFIG[key].adminLabel}
+                  </option>
+                ))}
+              </optgroup>
+              <optgroup label="Combined Portal Slot — Free in Admin">
+                <option value="all_slots">{AD_SLOT_CONFIG.all_slots.adminLabel}</option>
+              </optgroup>
             </select>
           </div>
 
@@ -600,6 +630,34 @@ export function AdminAdsPanel({ token, ads, onRefresh }: AdminAdsPanelProps) {
             </div>
           </div>
         </div>
+
+        {/* Selected Slot Spec & Public Rate Reference (Free in Admin Desk) */}
+        {(() => {
+          const slotMeta = AD_SLOT_CONFIG[placement] || AD_SLOT_CONFIG.all_slots;
+          const campaignDays = getInclusiveDayCount(startDate, endDate);
+          return (
+            <div className="px-3.5 py-2.5 rounded-sm border border-neutral-200 dark:border-neutral-800 bg-[#FBF9F5] dark:bg-neutral-950 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-neutral-900 dark:text-neutral-100">
+                  {slotMeta.label}
+                </span>
+                <span className="text-neutral-400">·</span>
+                <span className="font-mono-tabular text-neutral-600 dark:text-neutral-400">{slotMeta.spec}</span>
+                <span className="text-neutral-400">·</span>
+                <span className="text-neutral-600 dark:text-neutral-400">{slotMeta.summary}</span>
+              </div>
+              <div className="font-mono-tabular font-bold text-[#00652E] dark:text-[#4ade80]">
+                Free from Admin Desk (Public rate: ₹{DAILY_AD_RATE_INR}/day
+                {campaignDays > 0 && (
+                  <span className="ml-1 text-neutral-700 dark:text-neutral-300 font-normal">
+                    · {campaignDays}d = ₹{(campaignDays * DAILY_AD_RATE_INR).toLocaleString('en-IN')}
+                  </span>
+                )}
+                )
+              </div>
+            </div>
+          );
+        })()}
 
         {(title || imageUrl) && (
           <div className="p-4 rounded-md border border-dashed border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-950/60">
@@ -703,7 +761,12 @@ export function AdminAdsPanel({ token, ads, onRefresh }: AdminAdsPanelProps) {
                         </div>
                       </div>
                     </td>
-                    <td className="p-3 font-medium">{PLACEMENT_LABELS[ad.placement]}</td>
+                    <td className="p-3 font-medium">
+                      <div>{AD_SLOT_CONFIG[ad.placement]?.label || ad.placement}</div>
+                      <div className="text-[11px] text-neutral-500 font-mono-tabular">
+                        {AD_SLOT_CONFIG[ad.placement]?.rateLabel || ''}
+                      </div>
+                    </td>
                     <td className="p-3 font-mono-tabular">
                       <div className="uppercase">{ad.language}</div>
                       {(ad.start_date || ad.end_date) && (
@@ -748,6 +811,59 @@ export function AdminAdsPanel({ token, ads, onRefresh }: AdminAdsPanelProps) {
                   </tr>
                 );
               })}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {/* Paid Public Bookings Ledger */}
+      <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg overflow-x-auto">
+        <div className="px-5 py-3.5 border-b border-neutral-200 dark:border-neutral-800 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-bold">Public Desk Paid Ad Bookings ({paidOrders.length})</h3>
+          <span className="text-xs text-neutral-500">
+            Self-service bookings paid via क्रेडिट / डेबिट कार्ड, UPI, इंटरनेट बैंक, or वॉलेट (₹{DAILY_AD_RATE_INR}/day)
+          </span>
+        </div>
+        {paidOrders.length === 0 ? (
+          <div className="p-6 text-center text-xs text-neutral-500">
+            No paid bookings recorded from the public advertisement desk yet.
+          </div>
+        ) : (
+          <table className="w-full text-left text-xs">
+            <thead className="bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300">
+              <tr>
+                <th className="p-3">Receipt Ref</th>
+                <th className="p-3">Sponsor / Contact</th>
+                <th className="p-3">Placement &amp; Dates</th>
+                <th className="p-3">Payment Method</th>
+                <th className="p-3 text-right">Amount Paid</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
+              {paidOrders.map((ord) => (
+                <tr key={ord.id} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/50">
+                  <td className="p-3 font-mono-tabular font-semibold text-[#00652E] dark:text-[#4ade80]">
+                    {ord.transaction_ref}
+                  </td>
+                  <td className="p-3">
+                    <div className="font-semibold text-neutral-900 dark:text-neutral-100">{ord.advertiser_name}</div>
+                    <div className="text-neutral-500">{ord.advertiser_email}</div>
+                  </td>
+                  <td className="p-3">
+                    <div className="font-medium">{AD_SLOT_CONFIG[ord.placement]?.label || ord.placement}</div>
+                    <div className="text-[11px] font-mono-tabular text-neutral-500">
+                      {ord.start_date} → {ord.end_date} ({ord.days}d)
+                    </div>
+                  </td>
+                  <td className="p-3">
+                    <div className="font-semibold">{ord.payment_method_label}</div>
+                    <div className="text-[11px] text-neutral-500">{ord.payment_summary}</div>
+                  </td>
+                  <td className="p-3 text-right font-mono-tabular font-bold text-[#00652E] dark:text-[#4ade80]">
+                    ₹{ord.total_amount_inr.toLocaleString('en-IN')}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         )}

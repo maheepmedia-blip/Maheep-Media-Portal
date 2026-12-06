@@ -237,8 +237,8 @@ export function GuidesPage() {
   return (
     <PublicLayout>
       <SeoHead
-        title="Citizen Guides, Explainers & Video Briefings — Maheep News Portal"
-        description="Step-by-step guides, UPSC/PCS newspaper reading strategies, fact-checking handbooks, cyber safety checklists, and video explainers from Maheep News Portal."
+        title="Citizen Guides & Fact-Checks — Maheep E-Paper"
+        description="Explore free step-by-step Indian civic guides, UPSC current affairs notes, cyber safety checklists, and explainer videos on Maheep E-Paper."
         canonicalPath="/guides"
         keywords="india citizen guides, fact check india, upsc current affairs strategy, cyber helpline 1930, maheep news explainers"
         breadcrumbs={[

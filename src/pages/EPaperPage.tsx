@@ -29,10 +29,12 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { AdSlot } from '../components/AdSlot.tsx';
 import { AeoFaqSection, MAHEEP_EPAPER_FAQS } from '../components/AeoFaqSection.tsx';
 import { ArticleImage } from '../components/ArticleImage.tsx';
+import { BroadsheetAdUnit, EpaperOpenSlotsBar } from '../components/BroadsheetAdUnit.tsx';
 import { DetailedWireEPaper } from '../components/DetailedWireEPaper.tsx';
 import { type MastheadDeskTarget, NewspaperMasthead } from '../components/NewspaperMasthead.tsx';
 import { PublicLayout } from '../components/PublicLayout.tsx';
 import { CANONICAL_ORIGIN, SeoHead } from '../components/SeoHead.tsx';
+import { resolveEpaperSlotAds } from '../constants/ads.ts';
 import { usePortal } from '../context/PortalContext.tsx';
 import { fetchActiveAdsMerged } from '../services/adsFirestore.ts';
 import type { Advertisement, Edition, EditionPage } from '../types/news.ts';
@@ -96,97 +98,6 @@ function getDetailedStoryBody(summary: string, content?: string) {
   return { standfirst, paragraphs, wordCount: allWords, readMins };
 }
 
-function BroadsheetSponsorBox({
-  ad,
-  paperTheme,
-}: {
-  ad: Advertisement;
-  paperTheme: PaperTheme;
-}) {
-  const trackedRef = useRef<string>('');
-
-  useEffect(() => {
-    if (!ad?.id || trackedRef.current === ad.id) return;
-    trackedRef.current = ad.id;
-    fetch(`/api/ads/${encodeURIComponent(ad.id)}/track`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ event: 'impression' }),
-      keepalive: true,
-    }).catch(() => {});
-  }, [ad?.id]);
-
-  const trackClick = () => {
-    fetch(`/api/ads/${encodeURIComponent(ad.id)}/track`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ event: 'click' }),
-      keepalive: true,
-    }).catch(() => {});
-  };
-
-  const boxColors =
-    paperTheme === 'sepia'
-      ? 'bg-[#F3EBD8] border-[#B69F72] text-[#292118]'
-      : paperTheme === 'dark'
-      ? 'bg-neutral-900 border-[#159B42]/60 text-neutral-100'
-      : 'bg-[#EAF5E5]/65 border-[#00652E] text-neutral-950';
-
-  const content = (
-    <div className={`border rounded-md p-3.5 space-y-2 ${boxColors}`}>
-      <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider opacity-75">
-        <span>Advertisement</span>
-        {ad.advertiser && <span>{ad.advertiser}</span>}
-      </div>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          {ad.image_url && (
-            <img
-              src={ad.image_url}
-              alt={ad.title}
-              loading="lazy"
-              onError={(e) => {
-                e.currentTarget.style.display = 'none';
-              }}
-              className="w-20 h-14 object-cover rounded border border-current/15 shrink-0 bg-white"
-            />
-          )}
-          <div className="min-w-0">
-            <h4 className="font-editorial text-base font-bold leading-snug">{ad.title}</h4>
-            {ad.description && <p className="text-xs opacity-85 mt-0.5 line-clamp-2">{ad.description}</p>}
-          </div>
-        </div>
-        {ad.target_url && (
-          <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded bg-[#00652E] text-white text-xs font-semibold shrink-0 whitespace-nowrap self-start sm:self-center">
-            {ad.cta_text || 'Learn More'}
-            <ExternalLink className="w-3 h-3" />
-          </span>
-        )}
-      </div>
-    </div>
-  );
-
-  if (!ad.target_url) return content;
-  if (ad.target_url.startsWith('/')) {
-    return (
-      <Link to={ad.target_url} onClick={trackClick} className="block hover:opacity-95 transition-opacity">
-        {content}
-      </Link>
-    );
-  }
-  return (
-    <a
-      href={ad.target_url}
-      target="_blank"
-      rel="noopener noreferrer sponsored"
-      onClick={trackClick}
-      className="block hover:opacity-95 transition-opacity"
-    >
-      {content}
-    </a>
-  );
-}
-
 export function EPaperPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { language, setLanguage, readerToken, readerUser, selectedLocalCity } = usePortal();
@@ -237,9 +148,7 @@ export function EPaperPage() {
   useEffect(() => {
     let active = true;
     fetchActiveAdsMerged({
-      placement: 'epaper_banner',
       lang: language === 'en' || language === 'hi' ? language : 'all',
-      allowFallback: true,
     })
       .then((list) => {
         if (active) setActiveAds(list);
@@ -329,7 +238,7 @@ export function EPaperPage() {
   );
 
   const activePage = pages[currentPageIdx] || pages[0];
-  const broadsheetAd = activeAds.length > 0 ? activeAds[currentPageIdx % activeAds.length] : null;
+  const epaperSlotAds = useMemo(() => resolveEpaperSlotAds(activeAds), [activeAds]);
 
   // Lazily translate active page when switching language
   useEffect(() => {
@@ -632,26 +541,47 @@ export function EPaperPage() {
     <PublicLayout>
       <SeoHead
         title={epaperSeoTitle}
-        description="Read Maheep E-Paper, India's best e-paper site: free 25-page English & Hindi editions across 339 cities & 50 countries with PDF export."
+        description="Explore India's best e-paper site free: read 25-page daily English & Hindi broadsheets across 339 cities and 50 countries with A4 PDF download."
         canonicalPath={paperSection === 'broadsheet' ? '/epaper' : `/epaper?section=${paperSection}`}
         ogLocale={isHi ? 'hi_IN' : 'en_IN'}
-        keywords="best epaper site, maheep epaper, free daily epaper india, hindi epaper pdf download, our pride local epaper, the beacon national epaper, worldwire epaper"
+        keywords="best epaper site, best free epaper site, maheep epaper, free daily epaper india, hindi epaper pdf download, our pride local epaper, the beacon national epaper, worldwire epaper"
         breadcrumbs={[
           { name: 'Home', path: '/' },
           { name: 'Best E-Paper Site — Maheep E-Paper', path: '/epaper' },
         ]}
         faqItems={MAHEEP_EPAPER_FAQS}
-        speakableSelectors={['h1']}
-        jsonLd={{
-          '@context': 'https://schema.org',
-          '@type': 'WebApplication',
-          name: 'Maheep E-Paper — Best E-Paper Site',
-          url: `${CANONICAL_ORIGIN}/epaper`,
-          applicationCategory: 'NewsApplication',
-          operatingSystem: 'Web',
-          isAccessibleForFree: true,
-          inLanguage: ['en-IN', 'hi-IN'],
-        }}
+        speakableSelectors={['h1', '.aeo-answer-block']}
+        jsonLd={[
+          {
+            '@context': 'https://schema.org',
+            '@type': 'Newspaper',
+            name: 'Maheep E-Paper',
+            alternateName: 'Best E-Paper Site — Maheep Daily Broadsheet',
+            url: `${CANONICAL_ORIGIN}/epaper`,
+            inLanguage: ['en-IN', 'hi-IN'],
+            isAccessibleForFree: true,
+            publisher: {
+              '@type': 'NewsMediaOrganization',
+              name: 'Maheep News Portal',
+              url: `${CANONICAL_ORIGIN}/`,
+            },
+          },
+          {
+            '@context': 'https://schema.org',
+            '@type': 'WebApplication',
+            name: 'Maheep E-Paper — Best E-Paper Site',
+            url: `${CANONICAL_ORIGIN}/epaper`,
+            applicationCategory: 'NewsApplication',
+            operatingSystem: 'Web',
+            isAccessibleForFree: true,
+            inLanguage: ['en-IN', 'hi-IN'],
+            offers: {
+              '@type': 'Offer',
+              price: '0',
+              priceCurrency: 'INR',
+            },
+          },
+        ]}
       />
 
       <div className={`${fullscreen ? 'max-w-6xl' : 'max-w-7xl'} mx-auto px-4 sm:px-6 py-6 space-y-5`}>
@@ -812,7 +742,7 @@ export function EPaperPage() {
               setSearchParams(qp, { replace: true });
             }}
             onSelectDesk={selectEditionDesk}
-            broadsheetAd={broadsheetAd}
+            epaperSlotAds={epaperSlotAds}
           />
         ) : (
           <>
@@ -973,7 +903,7 @@ export function EPaperPage() {
                                         cta_variant: `epaper_page_${p.pageNumber}_pdf`,
                                         language,
                                       });
-                                      downloadEditionPdf(selectedEdition, activeAds, {
+                                      downloadEditionPdf(selectedEdition, epaperSlotAds.allActive, {
                                         singlePageNumber: p.pageNumber,
                                         fileName: `maheep-epaper-${selectedEdition.edition_date}-page-${p.pageNumber}-${p.sectionTitle}`,
                                         editionTag: `PAGE ${p.pageNumber} · ${p.sectionTitle.toUpperCase()}`,
@@ -1032,7 +962,7 @@ export function EPaperPage() {
                                     cta_variant: `epaper_index_page_${p.pageNumber}_pdf`,
                                     language,
                                   });
-                                  downloadEditionPdf(selectedEdition, activeAds, {
+                                  downloadEditionPdf(selectedEdition, epaperSlotAds.allActive, {
                                     singlePageNumber: p.pageNumber,
                                     fileName: `maheep-epaper-${selectedEdition.edition_date}-page-${p.pageNumber}-${p.sectionTitle}`,
                                     editionTag: `PAGE ${p.pageNumber} · ${p.sectionTitle.toUpperCase()}`,
@@ -1106,7 +1036,7 @@ export function EPaperPage() {
                                       type="button"
                                       onClick={() => {
                                         trackGrowthEvent('epaper_pdf_download', { path: '/epaper', cta_variant: 'epaper_archive_pdf', language });
-                                        downloadEditionPdf(ed, activeAds, {
+                                        downloadEditionPdf(ed, epaperSlotAds.allActive, {
                                           fileName: `maheep-epaper-full-${ed.edition_date}`,
                                         });
                                       }}
@@ -1219,7 +1149,7 @@ export function EPaperPage() {
                         type="button"
                         onClick={() => {
                           trackGrowthEvent('epaper_pdf_download', { path: '/epaper', cta_variant: 'epaper_toolbar_pdf', language });
-                          downloadEditionPdf(selectedEdition, activeAds, {
+                          downloadEditionPdf(selectedEdition, epaperSlotAds.allActive, {
                             fileName: `maheep-epaper-full-${selectedEdition.edition_date}`,
                           });
                         }}
@@ -1328,7 +1258,7 @@ export function EPaperPage() {
                                 cta_variant: `epaper_options_page_${activePage.pageNumber}_pdf`,
                                 language,
                               });
-                              downloadEditionPdf(selectedEdition, activeAds, {
+                              downloadEditionPdf(selectedEdition, epaperSlotAds.allActive, {
                                 singlePageNumber: activePage.pageNumber,
                                 fileName: `maheep-epaper-${selectedEdition.edition_date}-page-${activePage.pageNumber}-${activePage.sectionTitle}`,
                                 editionTag: `PAGE ${activePage.pageNumber} · ${activePage.sectionTitle.toUpperCase()}`,
@@ -1423,22 +1353,12 @@ export function EPaperPage() {
                         onSelectDesk={selectEditionDesk}
                       />
 
-                      {broadsheetAd ? (
-                        <BroadsheetSponsorBox ad={broadsheetAd} paperTheme={paperTheme} />
-                      ) : (
-                        <div className="no-print mb-6 border border-dashed border-neutral-300 dark:border-neutral-700 rounded-sm px-3.5 py-2 text-xs flex flex-wrap items-center justify-between gap-2 opacity-90">
-                          <span>
-                            <strong className="text-[#00652E] dark:text-[#4ade80]">Advertisement Space · E-Paper Edition</strong>
-                            {' · '}Sponsor daily A4 Broadsheet &amp; PDF downloads
-                          </span>
-                          <Link
-                            to="/contact?inquiry=advertising&slot=epaper_banner"
-                            className="font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline"
-                          >
-                            Book Ad Space →
-                          </Link>
-                        </div>
-                      )}
+                      {activePage.pageNumber === 1 && epaperSlotAds.frontPage ? (
+                        <BroadsheetAdUnit ad={epaperSlotAds.frontPage} paperTheme={paperTheme} variant="front" />
+                      ) : epaperSlotAds.readerBanner ? (
+                        <BroadsheetAdUnit ad={epaperSlotAds.readerBanner} paperTheme={paperTheme} variant="banner" />
+                      ) : null}
+                      <EpaperOpenSlotsBar slots={epaperSlotAds} />
 
                       <div className="max-w-2xl mx-auto space-y-8">
                         {activePage.articles.map((art, idx) => {
@@ -1539,24 +1459,14 @@ export function EPaperPage() {
                           onSelectDesk={selectEditionDesk}
                         />
 
-                        {broadsheetAd ? (
-                          <div className="mb-5">
-                            <BroadsheetSponsorBox ad={broadsheetAd} paperTheme={paperTheme} />
-                          </div>
-                        ) : (
-                          <div className="no-print mb-5 border border-dashed border-neutral-300 dark:border-neutral-700 rounded-sm px-3.5 py-2 text-xs flex flex-wrap items-center justify-between gap-2 opacity-90">
-                            <span>
-                              <strong className="text-[#00652E] dark:text-[#4ade80]">Advertisement Space · E-Paper Broadsheet</strong>
-                              {' · '}Sponsor daily 25-page Digital Broadsheet &amp; A4 PDFs
-                            </span>
-                            <Link
-                              to="/contact?inquiry=advertising&slot=epaper_banner"
-                              className="font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline"
-                            >
-                              Book Ad Space →
-                            </Link>
-                          </div>
-                        )}
+                        <div className="space-y-3 mb-5">
+                          {activePage.pageNumber === 1 && epaperSlotAds.frontPage ? (
+                            <BroadsheetAdUnit ad={epaperSlotAds.frontPage} paperTheme={paperTheme} variant="front" />
+                          ) : epaperSlotAds.readerBanner ? (
+                            <BroadsheetAdUnit ad={epaperSlotAds.readerBanner} paperTheme={paperTheme} variant="banner" />
+                          ) : null}
+                          <EpaperOpenSlotsBar slots={epaperSlotAds} />
+                        </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 print:grid-cols-3 gap-x-6 gap-y-5">
                           {activePage.articles.map((art, idx) => {
@@ -1681,7 +1591,22 @@ export function EPaperPage() {
                               </article>
                             );
                           })}
+                          {epaperSlotAds.quarterPage && (
+                            <div className="newspaper-story pb-4 border-b border-current/20 xl:border-r xl:border-current/15 xl:pr-5">
+                              <BroadsheetAdUnit ad={epaperSlotAds.quarterPage} paperTheme={paperTheme} variant="quarter" />
+                            </div>
+                          )}
+                          {epaperSlotAds.halfPage && (
+                            <div className="md:col-span-2 xl:col-span-3 print:col-span-3 py-1">
+                              <BroadsheetAdUnit ad={epaperSlotAds.halfPage} paperTheme={paperTheme} variant="half" />
+                            </div>
+                          )}
                         </div>
+                        {epaperSlotAds.fullPage && (
+                          <div className="mt-6 pt-5 border-t-2 border-[#00652E]/50">
+                            <BroadsheetAdUnit ad={epaperSlotAds.fullPage} paperTheme={paperTheme} variant="full" />
+                          </div>
+                        )}
                       </div>
                     </div>
                   )}

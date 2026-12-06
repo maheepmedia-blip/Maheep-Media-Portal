@@ -67,9 +67,13 @@ export function SearchPage() {
   return (
     <PublicLayout>
       <SeoHead
-        title="Search News Archive — Maheep News Portal"
-        description="Search Maheep News Portal across all categories, 28 Indian states, 8 Union Territories, Hindi and English editions, and dates."
+        title="Search Archive — Maheep E-Paper & News Portal"
+        description="Search published articles, 25-page E-Paper editions, 339 Indian cities, 36 States & UTs, and 50 countries on Maheep E-Paper."
         canonicalPath="/search"
+        breadcrumbs={[
+          { name: 'Home', path: '/' },
+          { name: 'Search Archive', path: '/search' },
+        ]}
       />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">

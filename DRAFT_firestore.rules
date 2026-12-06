@@ -63,7 +63,8 @@ service cloud.firestore {
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
         && data.advertiser is string && data.advertiser.size() <= 120
         && data.placement is string && data.placement in [
-          'all_slots', 'header_banner', 'homepage_mid', 'sidebar', 'article_inline', 'epaper_banner'
+          'all_slots', 'header_banner', 'homepage_mid', 'sidebar', 'article_inline',
+          'epaper_banner', 'epaper_front_page', 'epaper_quarter_page', 'epaper_half_page', 'epaper_full_page'
         ]
         && data.image_url is string && data.image_url.size() <= 2048
         && data.target_url is string && data.target_url.size() <= 2048

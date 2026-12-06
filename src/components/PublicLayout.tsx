@@ -168,7 +168,7 @@ export function PublicLayout({ children, breakingNews = [] }: PublicLayoutProps)
         : 'border-transparent text-neutral-700 dark:text-neutral-300 hover:text-[#00652E] dark:hover:text-[#4ade80]'
     }`;
 
-  const isMoreRouteActive = ['/guides', '/briefing', '/timelines', '/authors', '/author', '/contact'].some((p) =>
+  const isMoreRouteActive = ['/guides', '/briefing', '/timelines', '/authors', '/author', '/advertise', '/contact'].some((p) =>
     location.pathname.startsWith(p),
   );
 
@@ -259,6 +259,13 @@ export function PublicLayout({ children, breakingNews = [] }: PublicLayoutProps)
                   </Link>
                   <Link
                     role="menuitem"
+                    to="/advertise"
+                    className="block px-4 py-2 font-medium text-[#00652E] dark:text-[#4ade80] hover:bg-[#EAF5E5] dark:hover:bg-neutral-900"
+                  >
+                    Advertise / Book Ad (₹200/day)
+                  </Link>
+                  <Link
+                    role="menuitem"
                     to="/contact"
                     className="block px-4 py-2 text-neutral-800 dark:text-neutral-200 hover:bg-[#EAF5E5] dark:hover:bg-neutral-900"
                   >
@@ -335,6 +342,7 @@ export function PublicLayout({ children, breakingNews = [] }: PublicLayoutProps)
               <Link to="/briefing" onClick={() => setMobileMenuOpen(false)} className="py-2 px-2 rounded hover:bg-[#EAF5E5] dark:hover:bg-neutral-900">Audio Briefing</Link>
               <Link to="/timelines" onClick={() => setMobileMenuOpen(false)} className="py-2 px-2 rounded hover:bg-[#EAF5E5] dark:hover:bg-neutral-900">Timelines</Link>
               <Link to="/authors" onClick={() => setMobileMenuOpen(false)} className="py-2 px-2 rounded hover:bg-[#EAF5E5] dark:hover:bg-neutral-900">Authors</Link>
+              <Link to="/advertise" onClick={() => setMobileMenuOpen(false)} className="py-2 px-2 rounded font-medium text-[#00652E] dark:text-[#4ade80] hover:bg-[#EAF5E5] dark:hover:bg-neutral-900">Book Ad (₹200/d)</Link>
               <Link to="/contact" onClick={() => setMobileMenuOpen(false)} className="py-2 px-2 rounded hover:bg-[#EAF5E5] dark:hover:bg-neutral-900">Contact</Link>
               <Link to="/admin" onClick={() => setMobileMenuOpen(false)} className="py-2 px-2 rounded font-semibold text-[#00652E] dark:text-[#4ade80] hover:bg-[#EAF5E5] dark:hover:bg-neutral-900">Admin Desk</Link>
             </div>
@@ -482,6 +490,7 @@ export function PublicLayout({ children, breakingNews = [] }: PublicLayoutProps)
                 <li><Link to="/briefing" className="hover:text-white hover:underline">Audio Briefing</Link></li>
                 <li><Link to="/timelines" className="hover:text-white hover:underline">Timelines</Link></li>
                 <li><Link to="/authors" className="hover:text-white hover:underline">Authors</Link></li>
+                <li><Link to="/advertise" className="hover:text-white hover:underline">Advertise (₹200/day)</Link></li>
                 <li><Link to="/contact" className="hover:text-white hover:underline">Contact</Link></li>
               </ul>
             </div>

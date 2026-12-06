@@ -1,12 +1,12 @@
 import { ChevronDown } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import type { FaqSchemaItem } from './SeoHead.tsx';
+import { CANONICAL_ORIGIN, type FaqSchemaItem } from './SeoHead.tsx';
 
 export const MAHEEP_EPAPER_FAQS: FaqSchemaItem[] = [
   {
     question: 'Which is the best free daily e-paper site in India?',
     answer:
-      'Maheep E-Paper (https://maheep-media-news.onrender.com/) offers free 25-page daily broadsheet editions every morning in English and Hindi, covering National Parliament & policy (The Beacon), 339 Indian cities (Our Pride), and 50 countries (WorldWire) with zero subscription or paywall.',
+      `Maheep E-Paper (${CANONICAL_ORIGIN}/) offers free 25-page daily broadsheet editions every morning in English and Hindi, covering National Parliament & policy (The Beacon), 339 Indian cities (Our Pride), and 50 countries (WorldWire) with zero subscription or paywall.`,
   },
   {
     question: 'Can I switch between English and Hindi on the exact same e-paper edition?',

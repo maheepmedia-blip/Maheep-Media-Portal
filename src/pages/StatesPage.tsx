@@ -77,13 +77,13 @@ export function StatesPage() {
       <SeoHead
         title={
           activeState
-            ? `${activeState.name} News — Maheep News Portal`
-            : 'States & Union Territories News — All 28 States & 8 UTs | Maheep News Portal'
+            ? `${activeState.name} News & Local E-Paper — Maheep E-Paper`
+            : 'Our Pride · 28 States & 8 UTs — Maheep E-Paper'
         }
         description={
           activeState
             ? `Verified local news, civic updates, government schemes, and regional E-Paper dispatches from ${activeState.name} (${activeState.code}), India.`
-            : 'Complete regional journalism covering all 28 Indian States and 8 Union Territories with dynamic news counts and category filtering.'
+            : 'Browse verified regional news and 339 local city E-Paper editions across all 28 Indian States and 8 Union Territories in English & Hindi.'
         }
         canonicalPath={slug ? `/states/${slug}` : '/states'}
         geoPlacename={activeState ? `${activeState.name}, India` : 'India'}

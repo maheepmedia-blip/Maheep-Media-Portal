@@ -18,7 +18,7 @@ import { AdSlot } from '../components/AdSlot.tsx';
 import { ArticleImage } from '../components/ArticleImage.tsx';
 import { NewsCard } from '../components/NewsCard.tsx';
 import { PublicLayout } from '../components/PublicLayout.tsx';
-import { SeoHead } from '../components/SeoHead.tsx';
+import { CANONICAL_ORIGIN, SeoHead } from '../components/SeoHead.tsx';
 import { usePortal } from '../context/PortalContext.tsx';
 import type { Article, CommentItem } from '../types/news.ts';
 import { formatIndiaDateTime } from '../utils/date.ts';
@@ -365,7 +365,7 @@ export function ArticleDetailPage() {
             publisher: {
               '@type': 'NewsMediaOrganization',
               name: 'Maheep News Portal',
-              url: 'https://maheep-media-news.onrender.com/',
+              url: `${CANONICAL_ORIGIN}/`,
             },
           }}
         />

@@ -68,7 +68,11 @@
             "homepage_mid",
             "sidebar",
             "article_inline",
-            "epaper_banner"
+            "epaper_banner",
+            "epaper_front_page",
+            "epaper_quarter_page",
+            "epaper_half_page",
+            "epaper_full_page"
           ],
           "description": "Portal placement slot."
         },

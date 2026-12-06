@@ -26,16 +26,30 @@ async function startServer() {
     next();
   });
 
-  app.use(express.json({ limit: '6mb' }));
+  app.use(express.json({ limit: '16mb' }));
 
   registerApiRoutes(app);
 
   // Ensure API errors always return structured JSON rather than HTML
   app.use('/api', (err: unknown, req: express.Request, res: express.Response, _next: express.NextFunction) => {
-    console.error('API Error:', err);
-    recordSystemError({ source: 'express', route: `${req.method} ${req.originalUrl}`, error: err });
-    const message = err instanceof Error ? err.message : 'Internal server error';
-    res.status(500).json({ error: message });
+    const errObj = err as { status?: number; statusCode?: number; type?: string; message?: string };
+    const status =
+      errObj?.type === 'entity.too.large' || errObj?.status === 413 || errObj?.statusCode === 413
+        ? 413
+        : typeof errObj?.status === 'number' && errObj.status >= 400 && errObj.status < 600
+          ? errObj.status
+          : 500;
+    if (status >= 500) {
+      console.error('API Error:', err);
+      recordSystemError({ source: 'express', route: `${req.method} ${req.originalUrl}`, error: err });
+    }
+    const message =
+      status === 413
+        ? 'Uploaded image payload is too large. Please select an image under 8 MB.'
+        : err instanceof Error
+          ? err.message
+          : 'Internal server error';
+    res.status(status).json({ error: message });
   });
 
   app.use('/api/*', (_req, res) => {

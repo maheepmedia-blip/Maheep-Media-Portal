@@ -211,6 +211,8 @@ export function SeoHead({
     }
 
     if (graph.length > 0) {
+      const ssrJsonLd = document.getElementById('ssr-route-jsonld');
+      if (ssrJsonLd) ssrJsonLd.remove();
       const s = document.createElement('script');
       s.id = scriptId;
       s.type = 'application/ld+json';

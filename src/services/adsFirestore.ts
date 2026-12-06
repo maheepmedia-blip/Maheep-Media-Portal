@@ -23,6 +23,10 @@ export const VALID_AD_PLACEMENTS: readonly AdPlacement[] = [
   'sidebar',
   'article_inline',
   'epaper_banner',
+  'epaper_front_page',
+  'epaper_quarter_page',
+  'epaper_half_page',
+  'epaper_full_page',
 ];
 export const VALID_AD_LANGUAGES = ['all', 'en', 'hi'] as const;
 
@@ -200,8 +204,19 @@ export async function fetchActiveAdsMerged(options: {
     return eligible.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
   }
 
+  const isWebsiteSlot = (
+    ['header_banner', 'homepage_mid', 'sidebar', 'article_inline'] as readonly string[]
+  ).includes(placement);
+  const isEpaperSpecializedSlot = (
+    ['epaper_front_page', 'epaper_quarter_page', 'epaper_half_page', 'epaper_full_page'] as readonly string[]
+  ).includes(placement);
+
   const slotMatches = eligible
-    .filter((ad) => ad.placement === placement || ad.placement === 'all_slots')
+    .filter((ad) =>
+      isEpaperSpecializedSlot
+        ? ad.placement === placement
+        : ad.placement === placement || ad.placement === 'all_slots',
+    )
     .sort((a, b) => {
       const aExact = a.placement === placement ? 0 : 1;
       const bExact = b.placement === placement ? 0 : 1;
@@ -209,11 +224,18 @@ export async function fetchActiveAdsMerged(options: {
       return a.created_at < b.created_at ? 1 : -1;
     });
 
-  if (slotMatches.length > 0 || !allowFallback) {
+  if (slotMatches.length > 0 || !allowFallback || !isWebsiteSlot) {
     return slotMatches;
   }
 
-  return eligible.sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
+  // Fallback for website slots ONLY uses other website-only slots (never E-Paper broadsheet ads)
+  return eligible
+    .filter((ad) =>
+      (['all_slots', 'header_banner', 'homepage_mid', 'sidebar', 'article_inline'] as readonly string[]).includes(
+        ad.placement,
+      ),
+    )
+    .sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
 }
 
 export async function fetchAllAdsFromFirestore(): Promise<Advertisement[]> {

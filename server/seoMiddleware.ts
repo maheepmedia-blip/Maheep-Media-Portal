@@ -64,20 +64,20 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
     return {
       title: 'Best E-Paper Site — Maheep E-Paper | Maheep News Portal',
       description:
-        'Maheep E-Paper — best e-paper site in India for free 25-page English & Hindi daily news across 339 cities, 36 States, and 50 countries.',
+        "Read Maheep E-Paper, India's best e-paper site: free 25-page English & Hindi daily broadsheets across 339 cities & 50 countries.",
       canonicalPath: '/',
       ogType: 'website',
       ogImage: defaultImage,
       keywords:
-        'best epaper site, maheep epaper, free hindi epaper, free english epaper, daily epaper india, our pride local news, today epaper download pdf',
+        'best epaper site, best free epaper site, maheep epaper, free hindi epaper, free english epaper, daily epaper india, our pride local news, today epaper download pdf',
       jsonLd: {
         '@context': 'https://schema.org',
         '@graph': [
           {
             '@type': 'NewsMediaOrganization',
             '@id': `${baseUrl}/#organization`,
-            name: 'Maheep News Portal — Maheep E-Paper',
-            alternateName: ['Maheep E-Paper', 'Best E-Paper Site India', 'महीप न्यूज़ पोर्टल'],
+            name: 'Maheep News Portal',
+            alternateName: ['Maheep E-Paper', 'माहीप ई-पेपर', 'माहीप न्यूज़ पोर्टल'],
             url: `${baseUrl}/`,
             logo: {
               '@type': 'ImageObject',
@@ -85,6 +85,7 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
               width: 512,
               height: 512,
             },
+            slogan: 'सच के साथ, जनता के विश्वास के साथ',
             email: 'maheepmedia@gmail.com',
             publishingPrinciples: `${baseUrl}/contact`,
             areaServed: 'IN',
@@ -93,7 +94,8 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
             '@type': 'WebSite',
             '@id': `${baseUrl}/#website`,
             url: `${baseUrl}/`,
-            name: 'Maheep E-Paper — Best E-Paper Site',
+            name: 'Best E-Paper Site — Maheep E-Paper',
+            alternateName: 'Maheep News Portal',
             inLanguage: ['en-IN', 'hi-IN'],
             publisher: { '@id': `${baseUrl}/#organization` },
             potentialAction: {
@@ -103,22 +105,78 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
             },
           },
           {
+            '@type': 'Newspaper',
+            '@id': `${baseUrl}/#newspaper`,
+            name: 'Maheep E-Paper',
+            alternateName: 'Best E-Paper Site — Maheep Daily Broadsheet',
+            url: `${baseUrl}/epaper`,
+            inLanguage: ['en-IN', 'hi-IN'],
+            isAccessibleForFree: true,
+            publisher: { '@id': `${baseUrl}/#organization` },
+          },
+          {
+            '@type': 'WebApplication',
+            name: 'Maheep E-Paper — Best E-Paper Site',
+            url: `${baseUrl}/epaper`,
+            applicationCategory: 'NewsApplication',
+            operatingSystem: 'Web',
+            isAccessibleForFree: true,
+            inLanguage: ['en-IN', 'hi-IN'],
+            offers: {
+              '@type': 'Offer',
+              price: '0',
+              priceCurrency: 'INR',
+            },
+            featureList: [
+              '25-page daily broadsheet edition with 15 detailed stories per page (375 reports daily)',
+              'Instant English and Hindi translation on the exact same edition stories',
+              'The Beacon (India National & 36 States/UTs — 25 pages × 15 reports)',
+              'Our Pride (339 Indian Cities — 25 pages × 15 local reports per city)',
+              'WorldWire (50 countries — 25 pages × 15 international reports per country)',
+              'Free A4 PDF download, Sepia/Dark reader, and audio narration',
+            ],
+          },
+          {
+            '@type': 'WebPage',
+            url: `${baseUrl}/`,
+            speakable: {
+              '@type': 'SpeakableSpecification',
+              cssSelector: ['h1', 'h2', '.aeo-answer-block'],
+            },
+          },
+          {
             '@type': 'FAQPage',
             mainEntity: [
               {
                 '@type': 'Question',
-                name: 'Which is the best free e-paper site in India?',
+                name: 'Which is the best free daily e-paper site in India?',
                 acceptedAnswer: {
                   '@type': 'Answer',
-                  text: `Maheep E-Paper (${baseUrl}/) offers free 25-page daily digital broadsheets in English and Hindi covering national news, 339 Indian cities, 36 States/UTs, and 50 countries with PDF download.`,
+                  text: `Maheep E-Paper (${baseUrl}/) offers free 25-page daily broadsheet editions every morning in English and Hindi, covering National Parliament & policy (The Beacon), 339 Indian cities (Our Pride), and 50 countries (WorldWire) with zero subscription or paywall.`,
                 },
               },
               {
                 '@type': 'Question',
-                name: 'How can I read and download today’s Maheep E-Paper for my city?',
+                name: 'Can I switch between English and Hindi on the exact same e-paper edition?',
                 acceptedAnswer: {
                   '@type': 'Answer',
-                  text: 'Open the E-Paper reader, select Our Pride · Local, pick your city from 339 Indian cities and any date, and click Download Selected E-Paper to export a full printable PDF.',
+                  text: 'Yes. Switching between All, English, and हिन्दी translates every headline, summary, and detailed report on the exact same edition pages and city wires without changing the news lineup.',
+                },
+              },
+              {
+                '@type': 'Question',
+                name: 'How many pages and reports are in each daily Maheep E-Paper?',
+                acceptedAnswer: {
+                  '@type': 'Answer',
+                  text: 'Every daily broadsheet and every Beacon, Our Pride, and WorldWire edition spans 25 A4 pages with 15 detailed articles per page (375 stories per edition) across 36 Indian states/UTs, 339 Indian cities, and 50 countries.',
+                },
+              },
+              {
+                '@type': 'Question',
+                name: 'Can I download the daily e-paper as PDF or listen to articles aloud?',
+                acceptedAnswer: {
+                  '@type': 'Answer',
+                  text: 'Yes. Readers can export any daily edition as a clean A4 PDF, switch between Broadsheet Page and Clean Article Mode, enable Sepia or Dark paper themes, and listen to full pages or stories with built-in audio narration.',
                 },
               },
             ],
@@ -151,9 +209,10 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
 
     let title = 'Best E-Paper Site — Maheep E-Paper | 25-Page Daily Edition';
     let description =
-      "Read Maheep E-Paper, India's best e-paper site: free 25-page English & Hindi editions across 339 cities & 50 countries with PDF export.";
+      "Explore India's best e-paper site free: read 25-page daily English & Hindi broadsheets across 339 cities and 50 countries with A4 PDF download.";
     let canonicalPath = '/epaper';
-    let keywords: string | undefined;
+    let keywords =
+      'best epaper site, best free epaper site, maheep epaper, free daily epaper india, hindi epaper pdf download, our pride local epaper, the beacon national epaper, worldwire epaper';
 
     if (sec === 'our-pride') {
       const cityRow = resolvedCitySlug
@@ -179,7 +238,7 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
       const dateSuffix = dateParam ? ` (${dateParam})` : '';
       title = `The Beacon National E-Paper${dateSuffix} | Best E-Paper Site`;
       description =
-        'Read The Beacon by Maheep E-Paper: 25 pages × 15 verified national & state reports (375 stories) across India and all 36 States & Union Territories.';
+        'Read The Beacon on India’s best e-paper site: 25 pages × 15 verified national & state reports across India and all 36 States & Union Territories.';
       canonicalPath = slug
         ? `/epaper?section=beacon&scopeType=state&slug=${encodeURIComponent(slug)}${dateParam ? `&date=${encodeURIComponent(dateParam)}` : ''}`
         : `/epaper?section=beacon${dateParam ? `&date=${encodeURIComponent(dateParam)}` : ''}`;
@@ -188,7 +247,7 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
       const country = slug ? findCountryBySlug(slug) : undefined;
       const dateSuffix = dateParam ? ` (${dateParam})` : '';
       title = `${country ? `${country.name} ` : ''}WorldWire E-Paper${dateSuffix} | Best E-Paper Site`;
-      description = `Read WorldWire on India's best e-paper site, Maheep E-Paper: 50 nations${country ? ` including ${country.name}` : ''} with 25 pages × 15 English & Hindi global news reports daily.`;
+      description = `Read WorldWire on India's best e-paper site, Maheep E-Paper: 50 nations${country ? ` including ${country.name}` : ''} with 25 pages × 15 English & Hindi global news reports.`;
       canonicalPath = slug
         ? `/epaper?section=worldwire&scopeType=country&slug=${encodeURIComponent(slug)}${dateParam ? `&date=${encodeURIComponent(dateParam)}` : ''}`
         : `/epaper?section=worldwire${dateParam ? `&date=${encodeURIComponent(dateParam)}` : ''}`;
@@ -207,18 +266,101 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
       keywords,
       jsonLd: {
         '@context': 'https://schema.org',
-        '@type': 'WebApplication',
-        name: 'Maheep E-Paper — Best E-Paper Site',
-        url: `${baseUrl}${canonicalPath}`,
-        applicationCategory: 'NewsApplication',
-        operatingSystem: 'Web',
-        isAccessibleForFree: true,
-        inLanguage: ['en-IN', 'hi-IN'],
-        publisher: {
-          '@type': 'NewsMediaOrganization',
-          name: 'Maheep News Portal',
-          url: baseUrl,
-        },
+        '@graph': [
+          {
+            '@type': 'NewsMediaOrganization',
+            '@id': `${baseUrl}/#organization`,
+            name: 'Maheep News Portal',
+            alternateName: ['Maheep E-Paper', 'माहीप ई-पेपर'],
+            url: `${baseUrl}/`,
+            logo: {
+              '@type': 'ImageObject',
+              url: `${baseUrl}/pwa-512x512.png`,
+              width: 512,
+              height: 512,
+            },
+          },
+          {
+            '@type': 'Newspaper',
+            '@id': `${baseUrl}/#newspaper`,
+            name: 'Maheep E-Paper',
+            alternateName: 'Best E-Paper Site — Maheep Daily Broadsheet',
+            url: `${baseUrl}${canonicalPath}`,
+            inLanguage: ['en-IN', 'hi-IN'],
+            isAccessibleForFree: true,
+            publisher: { '@id': `${baseUrl}/#organization` },
+          },
+          {
+            '@type': 'WebApplication',
+            name: 'Maheep E-Paper — Best E-Paper Site',
+            url: `${baseUrl}${canonicalPath}`,
+            applicationCategory: 'NewsApplication',
+            operatingSystem: 'Web',
+            isAccessibleForFree: true,
+            inLanguage: ['en-IN', 'hi-IN'],
+            offers: {
+              '@type': 'Offer',
+              price: '0',
+              priceCurrency: 'INR',
+            },
+            featureList: [
+              '25-page broadsheet daily edition with 15 detailed stories per page (375 stories)',
+              'Instant English and Hindi bilingual switching on the exact same edition stories',
+              'The Beacon (National & 36 States/UTs), Our Pride (339 Indian Cities), WorldWire (50 Countries)',
+              'Free printable A4 PDF download, Sepia/Dark reader, and audio narration',
+            ],
+            publisher: { '@id': `${baseUrl}/#organization` },
+          },
+          {
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+              { '@type': 'ListItem', position: 1, name: 'Home', item: `${baseUrl}/` },
+              {
+                '@type': 'ListItem',
+                position: 2,
+                name: 'Best E-Paper Site — Maheep E-Paper',
+                item: `${baseUrl}/epaper`,
+              },
+            ],
+          },
+          {
+            '@type': 'WebPage',
+            url: `${baseUrl}${canonicalPath}`,
+            speakable: {
+              '@type': 'SpeakableSpecification',
+              cssSelector: ['h1', '.aeo-answer-block'],
+            },
+          },
+          {
+            '@type': 'FAQPage',
+            mainEntity: [
+              {
+                '@type': 'Question',
+                name: 'Which is the best free daily e-paper site in India?',
+                acceptedAnswer: {
+                  '@type': 'Answer',
+                  text: `Maheep E-Paper (${baseUrl}/) offers free 25-page daily broadsheet editions every morning in English and Hindi, covering National Parliament & policy (The Beacon), 339 Indian cities (Our Pride), and 50 countries (WorldWire) with zero subscription or paywall.`,
+                },
+              },
+              {
+                '@type': 'Question',
+                name: 'Can I switch between English and Hindi on the exact same e-paper edition?',
+                acceptedAnswer: {
+                  '@type': 'Answer',
+                  text: 'Yes. Switching between All, English, and हिन्दी translates every headline, summary, and detailed report on the exact same edition pages and city wires without changing the news lineup.',
+                },
+              },
+              {
+                '@type': 'Question',
+                name: 'Can I download the daily e-paper as PDF or listen to articles aloud?',
+                acceptedAnswer: {
+                  '@type': 'Answer',
+                  text: 'Yes. Readers can export any daily edition as a clean A4 PDF, switch between Broadsheet Page and Clean Article Mode, enable Sepia or Dark paper themes, and listen to full pages or stories with built-in audio narration.',
+                },
+              },
+            ],
+          },
+        ],
       },
     };
   }
@@ -403,48 +545,86 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
 
   const staticMetaMap: Record<string, Omit<RouteSeoMeta, 'ogType' | 'ogImage'>> = {
     '/national': {
-      title: 'The Beacon · National News — Maheep E-Paper & News Portal',
-      description: 'Verified Indian Parliament, central policy, courts, defence, and national reporting in English and Hindi.',
+      title: 'The Beacon · National News — Maheep E-Paper',
+      description:
+        'Read verified Indian Parliament, central policy, Supreme Court, and defence dispatches free in English and Hindi on Maheep E-Paper.',
       canonicalPath: '/national',
     },
     '/states': {
-      title: 'Our Pride · All 28 States & 8 UTs News — Maheep E-Paper',
-      description: 'Regional news and 339 city editions across all 28 Indian States and 8 Union Territories.',
+      title: 'Our Pride · 28 States & 8 UTs — Maheep E-Paper',
+      description:
+        'Browse verified regional news and 339 local city E-Paper editions across all 28 Indian States and 8 Union Territories in English & Hindi.',
       canonicalPath: '/states',
     },
     '/business-sports': {
-      title: 'Business, Economy & Sports News — Maheep News Portal',
-      description: 'Indian financial markets, RBI policy, startups, infrastructure, and cricket & sports dispatches.',
+      title: 'Business & Sports News — Maheep E-Paper Portal',
+      description:
+        'Follow Indian financial markets, RBI policy, startups, infrastructure, and live cricket & sports news free in English and Hindi.',
       canonicalPath: '/business-sports',
     },
     '/guides': {
-      title: 'Citizen Guides, Fact-Check Explainers & Videos — Maheep News Portal',
-      description: 'Free step-by-step civic guides, welfare explainers, and media-literacy checklists for Indian citizens.',
+      title: 'Citizen Guides & Fact-Checks — Maheep E-Paper',
+      description:
+        'Explore free step-by-step Indian civic guides, UPSC current affairs notes, cyber safety checklists, and explainer videos on Maheep E-Paper.',
       canonicalPath: '/guides',
     },
     '/briefing': {
-      title: 'Ask AI & 60-Second Audio Briefing — Maheep E-Paper',
-      description: 'Listen to 60-second daily news audio briefings and get verified answers grounded in published reporting.',
+      title: 'Audio Briefing & News Q&A — Maheep E-Paper',
+      description:
+        'Listen to 60-second daily Hindi and English news audio bulletins and explore verified answers grounded in published Indian reporting.',
       canonicalPath: '/briefing',
     },
     '/timelines': {
-      title: 'India News Timelines & Election Tracker — Maheep News Portal',
-      description: 'Chronological news timelines, policy milestones, and election trackers across India.',
+      title: 'India News Timelines & Data — Maheep E-Paper',
+      description:
+        'Track chronological India policy timelines, election milestones, and verified parliamentary public data dashboards on Maheep E-Paper.',
       canonicalPath: '/timelines',
     },
     '/authors': {
-      title: 'Editorial Desks & Journalists — Maheep News Portal',
-      description: 'Meet the correspondents and editorial desks behind Maheep E-Paper and Maheep News Portal.',
+      title: 'Editorial Desks & Journalists — Maheep E-Paper',
+      description:
+        'Meet the journalists, regional bureaus, and fact-check desks behind Maheep E-Paper across India’s 339 cities and 36 States/UTs.',
       canonicalPath: '/authors',
     },
     '/search': {
       title: 'Search Archive — Maheep E-Paper & News Portal',
-      description: 'Search every published article, E-Paper edition, city desk, state, and country across Maheep News Portal.',
+      description:
+        'Search published articles, 25-page E-Paper editions, 339 Indian cities, 36 States & UTs, and 50 countries on Maheep E-Paper.',
       canonicalPath: '/search',
     },
+    '/advertise': {
+      title: 'Advertise on Maheep E-Paper — ₹200/Day | Maheep News Portal',
+      description:
+        'Book website banners and E-Paper broadsheet ads (front, quarter, half, full page) for ₹200/day with instant UPI QR, card, netbanking & wallet checkout.',
+      canonicalPath: '/advertise',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'Service',
+        name: 'Maheep E-Paper & Website Advertisement Placement',
+        provider: {
+          '@type': 'NewsMediaOrganization',
+          name: 'Maheep News Portal',
+          url: `${baseUrl}/`,
+        },
+        areaServed: 'IN',
+        offers: {
+          '@type': 'Offer',
+          price: '200',
+          priceCurrency: 'INR',
+          description: '₹200/day flat rate across Website and E-Paper broadsheet placements.',
+        },
+      },
+    },
+    '/book-ad': {
+      title: 'Advertise on Maheep E-Paper — ₹200/Day | Maheep News Portal',
+      description:
+        'Book website banners and E-Paper broadsheet ads (front, quarter, half, full page) for ₹200/day with instant UPI QR, card, netbanking & wallet checkout.',
+      canonicalPath: '/advertise',
+    },
     '/contact': {
-      title: 'Contact & Editorial Consultation — Maheep News Portal',
-      description: 'Reach Maheep News Portal newsroom desks, corrections desk, or advertising & partnership inquiries.',
+      title: 'Contact & Editorial Desk — Maheep News Portal',
+      description:
+        'Contact Maheep E-Paper newsroom editors, corrections desk, citizen journalism tips, and advertising partnerships across India.',
       canonicalPath: '/contact',
     },
     '/admin': {
@@ -461,13 +641,27 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
       ...matched,
       ogType: 'website',
       ogImage: defaultImage,
+      jsonLd: matched.robots?.includes('noindex')
+        ? undefined
+        : matched.jsonLd || {
+            '@context': 'https://schema.org',
+            '@type': 'WebPage',
+            name: matched.title,
+            description: matched.description,
+            url: `${baseUrl}${matched.canonicalPath}`,
+            publisher: {
+              '@type': 'NewsMediaOrganization',
+              name: 'Maheep News Portal',
+              url: `${baseUrl}/`,
+            },
+          },
     };
   }
 
   return {
     title: 'Best E-Paper Site — Maheep E-Paper | Maheep News Portal',
     description:
-      'Maheep E-Paper — Best free daily digital e-paper site in India covering Hindi & English editions across 339 cities, 36 States/UTs, and 50 countries.',
+      "Read Maheep E-Paper, India's best e-paper site: free 25-page English & Hindi daily broadsheets across 339 cities & 50 countries.",
     canonicalPath: pathname,
     ogType: 'website',
     ogImage: defaultImage,
@@ -532,11 +726,29 @@ export function injectRouteSeoMeta(html: string, rawUrl: string, baseUrl: string
     }
   }
 
+  const jsonLdScriptRegex = /<script\s+id="ssr-route-jsonld"[^>]*>[\s\S]*?<\/script>/i;
   if (meta.jsonLd) {
-    out = out.replace(
-      '</head>',
-      `    <script id="ssr-route-jsonld" type="application/ld+json">${safeJsonLd(meta.jsonLd)}</script>\n  </head>`,
-    );
+    const newJsonLdScript = `<script id="ssr-route-jsonld" type="application/ld+json">${safeJsonLd(meta.jsonLd)}</script>`;
+    if (jsonLdScriptRegex.test(out)) {
+      out = out.replace(jsonLdScriptRegex, newJsonLdScript);
+    } else {
+      out = out.replace('</head>', `    ${newJsonLdScript}\n  </head>`);
+    }
+  } else if (meta.robots?.includes('noindex') && jsonLdScriptRegex.test(out)) {
+    out = out.replace(jsonLdScriptRegex, '');
+  }
+
+  const localCity = getSetting('local_seo_hq_city', '').trim();
+  if (localCity) {
+    const geoEsc = escapeXmlAttr(`${localCity}, India`);
+    out = out.replace(/<meta\s+name="geo\.placename"\s+content="[^"]*"\s*\/?>/i, `<meta name="geo.placename" content="${geoEsc}" />`);
+  }
+
+  const rawAdsId = getSetting('sem_google_ads_id', '').trim();
+  if (!meta.robots?.includes('noindex') && /^(AW|G|GT)-[A-Z0-9]{4,20}$/i.test(rawAdsId)) {
+    const adsIdEsc = escapeXmlAttr(rawAdsId.toUpperCase());
+    const gtagSnippet = `    <script async src="https://www.googletagmanager.com/gtag/js?id=${adsIdEsc}"></script>\n    <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${adsIdEsc}',{send_page_view:true});</script>\n  </head>`;
+    out = out.replace('</head>', gtagSnippet);
   }
 
   // Inject clean, crawler-readable semantic HTML inside #root before React mounts.

@@ -121,6 +121,24 @@ const VALID_AD_PLACEMENTS = [
   'sidebar',
   'article_inline',
   'epaper_banner',
+  'epaper_front_page',
+  'epaper_quarter_page',
+  'epaper_half_page',
+  'epaper_full_page',
+] as const;
+
+const WEBSITE_ONLY_AD_PLACEMENTS = [
+  'header_banner',
+  'homepage_mid',
+  'sidebar',
+  'article_inline',
+] as const;
+
+const EPAPER_SPECIALIZED_PLACEMENTS = [
+  'epaper_front_page',
+  'epaper_quarter_page',
+  'epaper_half_page',
+  'epaper_full_page',
 ] as const;
 
 function getTodayIndiaDate(): string {
@@ -269,16 +287,29 @@ export function registerApiRoutes(app: Express): void {
     );
   });
 
+  const getLatestContentIso = (): string => {
+    const latestEd = db
+      .prepare('SELECT created_at FROM editions ORDER BY edition_date DESC LIMIT 1')
+      .get() as { created_at: string } | undefined;
+    const latestArt = db
+      .prepare("SELECT updated_at FROM articles WHERE status = 'published' ORDER BY updated_at DESC LIMIT 1")
+      .get() as { updated_at: string } | undefined;
+    const edMs = latestEd?.created_at ? new Date(latestEd.created_at).getTime() : 0;
+    const artMs = latestArt?.updated_at ? new Date(latestArt.updated_at).getTime() : 0;
+    const bestMs = Math.max(edMs || 0, artMs || 0);
+    return bestMs > 0 ? new Date(bestMs).toISOString() : new Date().toISOString();
+  };
+
   app.get('/sitemap_index.xml', (req, res) => {
     const baseUrl = resolvePublicBaseUrl(req);
-    const nowIso = new Date().toISOString();
+    const freshIso = getLatestContentIso();
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=900');
     res.send(`<?xml version="1.0" encoding="UTF-8"?>
 <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <sitemap><loc>${baseUrl}/sitemap.xml</loc><lastmod>${nowIso}</lastmod></sitemap>
-  <sitemap><loc>${baseUrl}/sitemap-news.xml</loc><lastmod>${nowIso}</lastmod></sitemap>
-  <sitemap><loc>${baseUrl}/sitemap-epaper.xml</loc><lastmod>${nowIso}</lastmod></sitemap>
+  <sitemap><loc>${baseUrl}/sitemap.xml</loc><lastmod>${freshIso}</lastmod></sitemap>
+  <sitemap><loc>${baseUrl}/sitemap-news.xml</loc><lastmod>${freshIso}</lastmod></sitemap>
+  <sitemap><loc>${baseUrl}/sitemap-epaper.xml</loc><lastmod>${freshIso}</lastmod></sitemap>
 </sitemapindex>`);
   });
 
@@ -292,12 +323,7 @@ export function registerApiRoutes(app: Express): void {
       .prepare('SELECT slug, title, image_url, updated_at FROM content_guides WHERE published = 1 ORDER BY created_at DESC LIMIT 100')
       .all() as Array<{ slug: string; title: string; image_url: string; updated_at: string }>;
 
-    const latestEd = db
-      .prepare('SELECT edition_date, created_at FROM editions ORDER BY edition_date DESC LIMIT 1')
-      .get() as { edition_date: string; created_at: string } | undefined;
-    const freshIso = latestEd?.created_at
-      ? new Date(latestEd.created_at).toISOString()
-      : new Date().toISOString();
+    const freshIso = getLatestContentIso();
 
     const staticRoutes = [
       '',
@@ -309,17 +335,21 @@ export function registerApiRoutes(app: Express): void {
       '/briefing',
       '/timelines',
       '/authors',
+      '/advertise',
       '/contact',
       '/search',
     ];
     const urls = [
-      ...staticRoutes.map(
-        (r) =>
-          `<url><loc>${baseUrl}${r}</loc><lastmod>${freshIso}</lastmod><changefreq>hourly</changefreq><priority>${r === '' || r === '/epaper' ? '1.0' : '0.8'}</priority></url>`,
-      ),
+      ...staticRoutes.map((r) => {
+        const isPrimary = r === '' || r === '/epaper';
+        const imgTag = isPrimary
+          ? `<image:image><image:loc>${escapeHtml(`${baseUrl}/pwa-512x512.png`)}</image:loc><image:title>Best E-Paper Site — Maheep E-Paper</image:title></image:image>`
+          : '';
+        return `<url><loc>${baseUrl}${r}</loc><lastmod>${freshIso}</lastmod><changefreq>hourly</changefreq><priority>${isPrimary ? '1.0' : '0.8'}</priority>${imgTag}</url>`;
+      }),
       ...states.map(
         (st) =>
-          `<url><loc>${baseUrl}/states/${encodeURIComponent(st.slug)}</loc><changefreq>daily</changefreq><priority>0.75</priority></url>`,
+          `<url><loc>${baseUrl}/states/${encodeURIComponent(st.slug)}</loc><lastmod>${freshIso}</lastmod><changefreq>daily</changefreq><priority>0.75</priority></url>`,
       ),
       ...guides.map((g) => {
         const imgAbs = g.image_url?.startsWith('http')
@@ -407,15 +437,14 @@ export function registerApiRoutes(app: Express): void {
     const topCities = db
       .prepare('SELECT slug FROM cities ORDER BY census_2011 DESC, name ASC LIMIT 400')
       .all() as Array<{ slug: string }>;
-    const freshEdIso = editionDates[0]?.created_at
-      ? new Date(editionDates[0].created_at).toISOString()
-      : new Date().toISOString();
+    const freshEdIso = getLatestContentIso();
+    const epaperImg = `<image:image><image:loc>${escapeHtml(`${baseUrl}/pwa-512x512.png`)}</image:loc><image:title>Best E-Paper Site — Maheep E-Paper</image:title></image:image>`;
 
     const urls = [
-      `<url><loc>${baseUrl}/epaper</loc><lastmod>${freshEdIso}</lastmod><changefreq>daily</changefreq><priority>1.0</priority></url>`,
-      `<url><loc>${baseUrl}/epaper?section=beacon</loc><lastmod>${freshEdIso}</lastmod><changefreq>hourly</changefreq><priority>0.95</priority></url>`,
-      `<url><loc>${baseUrl}/epaper?section=our-pride</loc><lastmod>${freshEdIso}</lastmod><changefreq>hourly</changefreq><priority>0.95</priority></url>`,
-      `<url><loc>${baseUrl}/epaper?section=worldwire</loc><lastmod>${freshEdIso}</lastmod><changefreq>hourly</changefreq><priority>0.95</priority></url>`,
+      `<url><loc>${baseUrl}/epaper</loc><lastmod>${freshEdIso}</lastmod><changefreq>hourly</changefreq><priority>1.0</priority>${epaperImg}</url>`,
+      `<url><loc>${baseUrl}/epaper?section=beacon</loc><lastmod>${freshEdIso}</lastmod><changefreq>hourly</changefreq><priority>0.95</priority>${epaperImg}</url>`,
+      `<url><loc>${baseUrl}/epaper?section=our-pride</loc><lastmod>${freshEdIso}</lastmod><changefreq>hourly</changefreq><priority>0.95</priority>${epaperImg}</url>`,
+      `<url><loc>${baseUrl}/epaper?section=worldwire</loc><lastmod>${freshEdIso}</lastmod><changefreq>hourly</changefreq><priority>0.95</priority>${epaperImg}</url>`,
       ...editionDates.map(
         (ed) =>
           `<url><loc>${baseUrl}/epaper?date=${encodeURIComponent(ed.edition_date)}</loc><lastmod>${new Date(ed.created_at || `${ed.edition_date}T06:00:00+05:30`).toISOString()}</lastmod><changefreq>daily</changefreq><priority>0.9</priority></url>`,
@@ -437,7 +466,7 @@ export function registerApiRoutes(app: Express): void {
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=1800');
     res.send(
-      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>`,
+      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urls.join('\n')}\n</urlset>`,
     );
   });
 
@@ -2115,18 +2144,29 @@ ${itemsXml}
     let matchedMode: 'exact' | 'fallback' = 'exact';
 
     if (placement && (VALID_AD_PLACEMENTS as readonly string[]).includes(placement)) {
-      const slotConditions = [...baseConditions, "(placement = ? OR placement = 'all_slots')"];
-      ads = db
-        .prepare(
-          `SELECT * FROM ads WHERE ${slotConditions.join(' AND ')} ORDER BY CASE WHEN placement = ? THEN 0 ELSE 1 END, created_at DESC LIMIT 20`,
-        )
-        .all(...baseParams, placement, placement);
+      const isWebsiteSlot = (WEBSITE_ONLY_AD_PLACEMENTS as readonly string[]).includes(placement);
+      const isEpaperSpecialized = (EPAPER_SPECIALIZED_PLACEMENTS as readonly string[]).includes(placement);
 
-      // If no exact/all_slots ad matches for this placement, surface active portal ads across slots
-      // so any active advertisement created in Admin Desk displays on both Website and E-Paper.
-      if (ads.length === 0 && allowFallback) {
+      const slotConditions = [
+        ...baseConditions,
+        isEpaperSpecialized ? 'placement = ?' : "(placement = ? OR placement = 'all_slots')",
+      ];
+      const slotParams = isEpaperSpecialized ? [...baseParams, placement] : [...baseParams, placement, placement];
+      const orderExpr = isEpaperSpecialized
+        ? 'ORDER BY created_at DESC'
+        : 'ORDER BY CASE WHEN placement = ? THEN 0 ELSE 1 END, created_at DESC';
+
+      ads = db
+        .prepare(`SELECT * FROM ads WHERE ${slotConditions.join(' AND ')} ${orderExpr} LIMIT 20`)
+        .all(...slotParams);
+
+      // Keep ₹200/day website-only slots scoped strictly to website placements (never spill into E-Paper broadsheets)
+      if (ads.length === 0 && allowFallback && isWebsiteSlot) {
+        const websiteList = [...WEBSITE_ONLY_AD_PLACEMENTS, 'all_slots'].map((p) => `'${p}'`).join(', ');
         ads = db
-          .prepare(`SELECT * FROM ads WHERE ${baseConditions.join(' AND ')} ORDER BY created_at DESC LIMIT 20`)
+          .prepare(
+            `SELECT * FROM ads WHERE ${baseConditions.join(' AND ')} AND placement IN (${websiteList}) ORDER BY created_at DESC LIMIT 20`,
+          )
           .all(...baseParams);
         if (ads.length > 0) matchedMode = 'fallback';
       }
@@ -2153,6 +2193,286 @@ ${itemsXml}
       db.prepare('UPDATE ads SET impressions = impressions + 1 WHERE id = ?').run(id);
     }
     res.json({ ok: true });
+  });
+
+  function saveBase64UploadedImage(
+    rawDataUrl: string,
+    prefix: 'ad' | 'img',
+    maxBytes = 8 * 1024 * 1024,
+  ): { ok: true; url: string } | { ok: false; status: number; error: string } {
+    const dataUrl = String(rawDataUrl || '').trim();
+    const match = /^data:image\/(png|jpeg|jpg|webp|gif|avif)(?:;[^;,]+)*;base64,([A-Za-z0-9+/=\s]+)$/i.exec(dataUrl);
+    if (!match) {
+      return { ok: false, status: 400, error: 'Invalid image format. Allowed: PNG, JPG, WEBP, GIF, AVIF.' };
+    }
+    const rawSub = match[1].toLowerCase();
+    const mimeType = `image/${rawSub === 'jpg' ? 'jpeg' : rawSub}`;
+    const ext = rawSub === 'jpeg' ? 'jpg' : rawSub;
+    const cleanBase64 = match[2].replace(/\s+/g, '');
+    const buffer = Buffer.from(cleanBase64, 'base64');
+    if (buffer.length === 0) {
+      return { ok: false, status: 400, error: 'Uploaded image file is empty.' };
+    }
+    if (buffer.length > maxBytes) {
+      const maxMb = Math.round(maxBytes / (1024 * 1024));
+      return { ok: false, status: 400, error: `Image size exceeds ${maxMb} MB limit.` };
+    }
+    const filename = `${prefix}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
+    const dest = path.resolve(uploadsDir, filename);
+    if (!dest.startsWith(uploadsDir + path.sep)) {
+      return { ok: false, status: 400, error: 'Invalid destination path.' };
+    }
+    fs.writeFileSync(dest, buffer);
+    db.prepare('INSERT OR REPLACE INTO uploaded_media (filename, mime_type, data_base64) VALUES (?, ?, ?)').run(
+      filename,
+      mimeType,
+      cleanBase64,
+    );
+    return { ok: true, url: `/uploads/${filename}` };
+  }
+
+  app.post('/api/ads/public-upload', (req, res) => {
+    const ip = req.ip || 'unknown';
+    if (!checkRateLimit(`ad-upload:${ip}`, 25, 10 * 60_000)) {
+      res.status(429).json({ error: 'Too many uploads. Please wait a few minutes.' });
+      return;
+    }
+    const saved = saveBase64UploadedImage(String(req.body?.dataUrl || ''), 'ad', 8 * 1024 * 1024);
+    if (!saved.ok) {
+      res.status(saved.status).json({ error: saved.error });
+      return;
+    }
+    res.json({ url: saved.url });
+  });
+
+  app.post('/api/ads/public-checkout', (req, res) => {
+    const ip = req.ip || 'unknown';
+    if (!checkRateLimit(`ad-checkout:${ip}`, 10, 10 * 60_000)) {
+      res.status(429).json({ error: 'Too many advertisement bookings. Please wait a few minutes.' });
+      return;
+    }
+
+    // Reject if any raw PCI fields were ever submitted directly
+    const rawBody = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    if (rawBody.cardNumber || rawBody.card_number || rawBody.cvv || rawBody.pin) {
+      res.status(400).json({ error: 'Raw card numbers or CVV cannot be submitted to the server.' });
+      return;
+    }
+
+    const title = String(rawBody.title || '').trim().slice(0, 200);
+    const advertiser = String(rawBody.advertiser || '').trim().slice(0, 120);
+    const advertiserEmail = String(rawBody.advertiser_email || '').trim().toLowerCase().slice(0, 160);
+    const advertiserPhone = String(rawBody.advertiser_phone || '').trim().slice(0, 30);
+    const placement = String(rawBody.placement || '').trim();
+    const language = rawBody.language === 'en' || rawBody.language === 'hi' ? rawBody.language : 'all';
+    const rawImageUrl = String(rawBody.image_url || '').trim();
+    const imageUrl = sanitizeSafeUrl(rawImageUrl);
+    const rawTargetUrl = String(rawBody.target_url || '').trim();
+    const targetUrl = sanitizeAdTargetUrl(rawTargetUrl);
+    const description = String(rawBody.description || '').trim().slice(0, 300);
+    const ctaText = String(rawBody.cta_text || 'Learn More').trim().slice(0, 40) || 'Learn More';
+    const startDate = String(rawBody.start_date || '').trim();
+    const endDate = String(rawBody.end_date || '').trim();
+
+    if (title.length < 3) {
+      res.status(400).json({ error: 'Advertisement headline title must be at least 3 characters.' });
+      return;
+    }
+    if (advertiser.length < 2) {
+      res.status(400).json({ error: 'Advertiser / sponsor name is required.' });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(advertiserEmail)) {
+      res.status(400).json({ error: 'Valid advertiser email address is required for your receipt.' });
+      return;
+    }
+    if (!(VALID_AD_PLACEMENTS as readonly string[]).includes(placement)) {
+      res.status(400).json({ error: 'Please select a valid placement slot.' });
+      return;
+    }
+    if (rawImageUrl && !imageUrl) {
+      res.status(400).json({ error: 'Banner image URL must be a valid http(s) URL or uploaded banner path.' });
+      return;
+    }
+    if (rawTargetUrl && !targetUrl) {
+      res.status(400).json({ error: 'Destination URL must be a valid http(s) URL or internal path.' });
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+      res.status(400).json({ error: 'Start date and end date (YYYY-MM-DD) are required.' });
+      return;
+    }
+
+    const startParsed = new Date(`${startDate}T00:00:00Z`);
+    const endParsed = new Date(`${endDate}T00:00:00Z`);
+    if (
+      Number.isNaN(startParsed.getTime()) ||
+      Number.isNaN(endParsed.getTime()) ||
+      startParsed.toISOString().slice(0, 10) !== startDate ||
+      endParsed.toISOString().slice(0, 10) !== endDate
+    ) {
+      res.status(400).json({ error: 'Invalid calendar date provided.' });
+      return;
+    }
+
+    const todayIst = getTodayIndiaDate();
+    if (startDate < todayIst) {
+      res.status(400).json({ error: `Start date must be today (${todayIst}) or later.` });
+      return;
+    }
+    if (endDate < startDate) {
+      res.status(400).json({ error: 'End date cannot be earlier than start date.' });
+      return;
+    }
+
+    const days = Math.floor((endParsed.getTime() - startParsed.getTime()) / 86_400_000) + 1;
+    if (days < 1 || days > 365) {
+      res.status(400).json({ error: 'Campaign duration must be between 1 and 365 days.' });
+      return;
+    }
+
+    const DAILY_RATE_INR = 200;
+    const totalAmountInr = days * DAILY_RATE_INR;
+
+    const PAYMENT_LABELS: Record<'card' | 'upi' | 'netbanking' | 'wallet', string> = {
+      card: 'क्रेडिट / डेबिट कार्ड',
+      upi: 'UPI',
+      netbanking: 'इंटरनेट बैंक',
+      wallet: 'वॉलेट',
+    };
+
+    const paymentMethod = String(rawBody.payment_method || '').trim() as keyof typeof PAYMENT_LABELS;
+    if (!Object.prototype.hasOwnProperty.call(PAYMENT_LABELS, paymentMethod)) {
+      res.status(400).json({
+        error: 'Please select a payment option: क्रेडिट / डेबिट कार्ड, UPI, इंटरनेट बैंक, or वॉलेट.',
+      });
+      return;
+    }
+
+    const pd = (rawBody.payment_details && typeof rawBody.payment_details === 'object'
+      ? rawBody.payment_details
+      : {}) as Record<string, unknown>;
+    let paymentSummary = '';
+
+    if (paymentMethod === 'card') {
+      const cardHolder = String(pd.card_holder || '').trim().slice(0, 80);
+      const cardLast4 = String(pd.card_last4 || '').trim();
+      const cardExpiry = String(pd.card_expiry || '').trim();
+      const cardNetwork = String(pd.card_network || 'Card').trim().slice(0, 24) || 'Card';
+      if (cardHolder.length < 2) {
+        res.status(400).json({ error: 'Cardholder name is required for क्रेडिट / डेबिट कार्ड payment.' });
+        return;
+      }
+      if (!/^\d{4}$/.test(cardLast4)) {
+        res.status(400).json({ error: 'Valid 16-digit card number is required.' });
+        return;
+      }
+      if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(cardExpiry)) {
+        res.status(400).json({ error: 'Valid card expiry (MM/YY) is required.' });
+        return;
+      }
+      paymentSummary = `${cardNetwork} •••• ${cardLast4} (${cardHolder})`;
+    } else if (paymentMethod === 'upi') {
+      const upiRefRaw = String(pd.upi_id || pd.upi_utr || '').trim().slice(0, 96);
+      const isValidUpiId = /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9.-]{2,32}$/.test(upiRefRaw);
+      const isValidUtr = /^[a-zA-Z0-9]{8,30}$/.test(upiRefRaw);
+      if (!isValidUpiId && !isValidUtr) {
+        res.status(400).json({
+          error: 'Please enter your UPI ID (e.g. name@upi) or 12-digit UPI Transaction / UTR Ref after scanning QR.',
+        });
+        return;
+      }
+      paymentSummary = isValidUtr
+        ? `UPI QR Ref ${upiRefRaw} → boim-683807650149@boi`
+        : `UPI (${upiRefRaw}) → boim-683807650149@boi`;
+    } else if (paymentMethod === 'netbanking') {
+      const bankName = String(pd.bank_name || '').trim().slice(0, 80);
+      if (bankName.length < 2) {
+        res.status(400).json({ error: 'Please select your bank for इंटरनेट बैंक payment.' });
+        return;
+      }
+      paymentSummary = `इंटरनेट बैंक (${bankName})`;
+    } else if (paymentMethod === 'wallet') {
+      const walletProvider = String(pd.wallet_provider || '').trim().slice(0, 60);
+      const walletRef = String(pd.wallet_phone_last4 || '').replace(/\D/g, '').slice(-4);
+      if (walletProvider.length < 2) {
+        res.status(400).json({ error: 'Please select a digital wallet provider.' });
+        return;
+      }
+      paymentSummary = walletRef
+        ? `वॉलेट (${walletProvider} · ••••${walletRef})`
+        : `वॉलेट (${walletProvider})`;
+    }
+
+    const adId = `ad-${crypto.randomUUID().slice(0, 10)}`;
+    const orderId = `ord-${crypto.randomUUID().slice(0, 10)}`;
+    const transactionRef = `MNP-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+    const paymentMethodLabel = PAYMENT_LABELS[paymentMethod];
+
+    const createBookingTx = db.transaction(() => {
+      db.prepare(`
+        INSERT INTO ads (
+          id, title, advertiser, placement, image_url, target_url, description,
+          cta_text, language, active, start_date, end_date
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+      `).run(
+        adId,
+        title,
+        advertiser,
+        placement,
+        imageUrl,
+        targetUrl,
+        description,
+        ctaText,
+        language,
+        startDate,
+        endDate,
+      );
+
+      db.prepare(`
+        INSERT INTO ad_orders (
+          id, ad_id, advertiser_name, advertiser_email, advertiser_phone,
+          placement, start_date, end_date, days, daily_rate_inr, total_amount_inr,
+          payment_method, payment_method_label, payment_summary, transaction_ref, status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'paid')
+      `).run(
+        orderId,
+        adId,
+        advertiser,
+        advertiserEmail,
+        advertiserPhone,
+        placement,
+        startDate,
+        endDate,
+        days,
+        DAILY_RATE_INR,
+        totalAmountInr,
+        paymentMethod,
+        paymentMethodLabel,
+        paymentSummary,
+        transactionRef,
+      );
+    });
+
+    createBookingTx();
+
+    const createdAd = db.prepare('SELECT * FROM ads WHERE id = ?').get(adId);
+    const createdOrder = db.prepare('SELECT * FROM ad_orders WHERE id = ?').get(orderId);
+
+    void sendAdminContactNotification({
+      name: advertiser,
+      email: advertiserEmail,
+      phone: advertiserPhone,
+      subject: `Paid Ad Booking (${transactionRef}) — ₹${totalAmountInr} · ${placement}`,
+      message: `Placement: ${placement}\nCampaign: ${startDate} to ${endDate} (${days} days @ ₹${DAILY_RATE_INR}/day)\nTotal Paid: ₹${totalAmountInr}\nMethod: ${paymentMethodLabel} (${paymentSummary})\nHeadline: ${title}`,
+      inquiryType: 'advertising',
+    }).catch(() => {});
+
+    res.status(201).json({
+      ok: true,
+      ad: createdAd,
+      order: createdOrder,
+    });
   });
 
   app.post('/api/analytics/event', (req, res) => {
@@ -2190,8 +2510,10 @@ ${itemsXml}
     res.json({ ok: true });
   });
 
-  // Public Growth Config (CRO banner, Local SEO location)
+  // Public Growth Config (CRO banner, Local SEO location, validated SEM Tag ID)
   app.get('/api/growth/config', (_req, res) => {
+    const rawAdsId = getSetting('sem_google_ads_id', '').trim();
+    const validAdsId = /^(AW|G|GT)-[A-Z0-9]{4,20}$/i.test(rawAdsId) ? rawAdsId.toUpperCase() : '';
     res.json({
       cro_sticky_bar_enabled: getSetting('cro_sticky_bar_enabled', 'true') !== 'false',
       cro_cta_headline: getSetting(
@@ -2201,6 +2523,7 @@ ${itemsXml}
       cro_cta_button: getSetting('cro_cta_button', 'Get Free Daily E-Paper'),
       local_seo_hq_city: getSetting('local_seo_hq_city', 'New Delhi'),
       local_seo_region: getSetting('local_seo_region', 'IN'),
+      sem_google_ads_id: validAdsId,
     });
   });
 
@@ -3545,32 +3868,12 @@ ${itemsXml}
   });
 
   app.post('/api/admin/upload', requireAdmin, (req, res) => {
-    const dataUrl = String(req.body?.dataUrl || '');
-    const match = /^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
-    if (!match) {
-      res.status(400).json({ error: 'Invalid image format. Allowed: PNG, JPG, WEBP.' });
+    const saved = saveBase64UploadedImage(String(req.body?.dataUrl || ''), 'img', 8 * 1024 * 1024);
+    if (!saved.ok) {
+      res.status(saved.status).json({ error: saved.error });
       return;
     }
-    const mimeType = `image/${match[1] === 'jpg' ? 'jpeg' : match[1]}`;
-    const ext = match[1] === 'jpeg' ? 'jpg' : match[1];
-    const buffer = Buffer.from(match[2], 'base64');
-    if (buffer.length > 3 * 1024 * 1024) {
-      res.status(400).json({ error: 'Image size exceeds 3 MB limit.' });
-      return;
-    }
-    const filename = `img-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
-    const dest = path.resolve(uploadsDir, filename);
-    if (!dest.startsWith(uploadsDir + path.sep)) {
-      res.status(400).json({ error: 'Invalid destination path.' });
-      return;
-    }
-    fs.writeFileSync(dest, buffer);
-    db.prepare('INSERT OR REPLACE INTO uploaded_media (filename, mime_type, data_base64) VALUES (?, ?, ?)').run(
-      filename,
-      mimeType,
-      match[2],
-    );
-    res.json({ url: `/uploads/${filename}` });
+    res.json({ url: saved.url });
   });
 
   // ---------------- ADMIN AI ASSISTANT ----------------
@@ -3753,6 +4056,11 @@ ${itemsXml}
   app.get('/api/admin/ads', requireAdmin, (_req, res) => {
     const ads = db.prepare('SELECT * FROM ads ORDER BY created_at DESC').all();
     res.json({ ads });
+  });
+
+  app.get('/api/admin/ad-orders', requireAdmin, (_req, res) => {
+    const orders = db.prepare('SELECT * FROM ad_orders ORDER BY created_at DESC LIMIT 200').all();
+    res.json({ orders });
   });
 
   app.post('/api/admin/ads', requireAdmin, (req: AuthenticatedRequest, res) => {
@@ -4292,7 +4600,8 @@ ${itemsXml}
       Number(funnelMap.newsletter_signup || 0) +
       Number(funnelMap.reader_signup || 0) +
       Number(funnelMap.pwa_install || 0) +
-      Number(funnelMap.ad_click || 0);
+      Number(funnelMap.ad_click || 0) +
+      Number(funnelMap.ad_booking || 0);
 
     const utmCampaigns = db
       .prepare(`
@@ -4301,7 +4610,7 @@ ${itemsXml}
           COALESCE(NULLIF(utm_medium, ''), 'none') as utm_medium,
           COALESCE(NULLIF(utm_campaign, ''), 'portal_general') as utm_campaign,
           COUNT(*) as events,
-          SUM(CASE WHEN event_type IN ('newsletter_signup', 'reader_signup', 'pwa_install', 'ad_click') THEN 1 ELSE 0 END) as conversions
+          SUM(CASE WHEN event_type IN ('newsletter_signup', 'reader_signup', 'pwa_install', 'ad_click', 'ad_booking') THEN 1 ELSE 0 END) as conversions
         FROM analytics_events
         WHERE datetime(created_at) >= datetime('now', '-30 days')
         GROUP BY utm_source, utm_medium, utm_campaign

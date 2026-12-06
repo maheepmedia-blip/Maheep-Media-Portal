@@ -24,13 +24,15 @@ import {
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CountryDirectoryItem } from '../../shared/countries.ts';
+import type { EpaperSlotAds } from '../constants/ads.ts';
 import { usePortal } from '../context/PortalContext.tsx';
-import type { Advertisement, CityItem, Edition, StateItem } from '../types/news.ts';
+import type { CityItem, Edition, StateItem } from '../types/news.ts';
 import { formatIndiaDateTime } from '../utils/date.ts';
 import { downloadEditionPdf } from '../utils/pdf.ts';
 import { speakNewspaperText, stopNewspaperSpeech } from '../utils/speech.ts';
 import { trackGrowthEvent } from '../utils/utm.ts';
 import { ArticleImage } from './ArticleImage.tsx';
+import { BroadsheetAdUnit, EpaperOpenSlotsBar } from './BroadsheetAdUnit.tsx';
 import { type MastheadDeskTarget, NewspaperMasthead } from './NewspaperMasthead.tsx';
 
 type PaperTheme = 'light' | 'sepia' | 'dark';
@@ -99,7 +101,7 @@ interface DetailedWireEPaperProps {
   initialDate?: string;
   onSyncParams?: (scopeType: 'city' | 'state' | 'country', slug: string, date?: string) => void;
   onSelectDesk?: (desk: MastheadDeskTarget) => void;
-  broadsheetAd: Advertisement | null;
+  epaperSlotAds: EpaperSlotAds;
 }
 
 const BEAT_LABELS: Array<{ id: string; label: string; hiLabel: string }> = [
@@ -163,7 +165,7 @@ export function DetailedWireEPaper({
   initialDate,
   onSyncParams,
   onSelectDesk,
-  broadsheetAd,
+  epaperSlotAds,
 }: DetailedWireEPaperProps) {
   const { language, cities: portalCities, recentLocalCities, selectedLocalCity, selectCityEdition } = usePortal();
   const isHi = language === 'hi';
@@ -469,7 +471,7 @@ export function DetailedWireEPaper({
         language,
       });
 
-      downloadEditionPdf(json.edition, broadsheetAd ? [broadsheetAd] : [], {
+      downloadEditionPdf(json.edition, epaperSlotAds.allActive, {
         fileName,
         editionTag,
       });
@@ -1522,37 +1524,14 @@ export function DetailedWireEPaper({
                 onSelectDesk={onSelectDesk}
               />
 
-              {broadsheetAd ? (
-                <div className="border border-[#00652E]/35 rounded p-3 text-xs flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    <strong>Advertisement</strong>
-                    {broadsheetAd.advertiser ? ` · ${broadsheetAd.advertiser}` : ''}: {broadsheetAd.title}
-                  </span>
-                  {broadsheetAd.target_url && (
-                    <a
-                      href={broadsheetAd.target_url}
-                      target="_blank"
-                      rel="noopener noreferrer sponsored"
-                      className="font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline"
-                    >
-                      {broadsheetAd.cta_text || 'Learn More'} →
-                    </a>
-                  )}
-                </div>
-              ) : (
-                <div className="no-print border border-dashed border-neutral-300 dark:border-neutral-700 rounded-sm px-3.5 py-2 text-xs flex flex-wrap items-center justify-between gap-2 opacity-90">
-                  <span>
-                    <strong className="text-[#00652E] dark:text-[#4ade80]">Advertisement Space · E-Paper Broadsheet</strong>
-                    {' · '}Reach readers across 339 cities &amp; 36 States/UTs
-                  </span>
-                  <a
-                    href="/contact?inquiry=advertising&slot=epaper_banner"
-                    className="font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline"
-                  >
-                    Book Ad Space →
-                  </a>
-                </div>
-              )}
+              <div className="space-y-2.5">
+                {wireData.page === 1 && epaperSlotAds.frontPage ? (
+                  <BroadsheetAdUnit ad={epaperSlotAds.frontPage} paperTheme={paperTheme} variant="front" />
+                ) : epaperSlotAds.readerBanner ? (
+                  <BroadsheetAdUnit ad={epaperSlotAds.readerBanner} paperTheme={paperTheme} variant="banner" />
+                ) : null}
+                <EpaperOpenSlotsBar slots={epaperSlotAds} />
+              </div>
 
               {/* Classic Newspaper Dispatches Grid */}
               {dispatches.length === 0 ? (
@@ -1684,6 +1663,21 @@ export function DetailedWireEPaper({
                       </article>
                     );
                   })}
+                  {viewMode === 'broadsheet' && epaperSlotAds.quarterPage && (
+                    <div className="newspaper-story pb-4 border-b border-current/20 xl:border-r xl:border-current/15 xl:pr-5">
+                      <BroadsheetAdUnit ad={epaperSlotAds.quarterPage} paperTheme={paperTheme} variant="quarter" />
+                    </div>
+                  )}
+                  {viewMode === 'broadsheet' && epaperSlotAds.halfPage && (
+                    <div className="md:col-span-2 xl:col-span-3 print:col-span-3 py-1">
+                      <BroadsheetAdUnit ad={epaperSlotAds.halfPage} paperTheme={paperTheme} variant="half" />
+                    </div>
+                  )}
+                </div>
+              )}
+              {epaperSlotAds.fullPage && (
+                <div className="mt-5 pt-5 border-t-2 border-[#00652E]/50">
+                  <BroadsheetAdUnit ad={epaperSlotAds.fullPage} paperTheme={paperTheme} variant="full" />
                 </div>
               )}
             </div>

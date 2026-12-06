@@ -224,9 +224,13 @@ export function BriefingPage() {
   return (
     <PublicLayout>
       <SeoHead
-        title="Ask MAHEEP AI, Audio Briefing & My News — Maheep News Portal"
-        description="Ask MAHEEP AI questions grounded in published articles, listen to the 60-second Hindi and English audio news bulletin, and curate your personalized My News feed."
+        title="Audio Briefing & News Q&A — Maheep E-Paper"
+        description="Listen to 60-second daily Hindi and English news audio bulletins and explore verified answers grounded in published Indian reporting."
         canonicalPath="/briefing"
+        breadcrumbs={[
+          { name: 'Home', path: '/' },
+          { name: 'Audio Briefing & Q&A', path: '/briefing' },
+        ]}
       />
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">

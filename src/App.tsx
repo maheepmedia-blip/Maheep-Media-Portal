@@ -19,6 +19,7 @@ const AuthorPage = lazy(() => import('./pages/AuthorPage.tsx').then((m) => ({ de
 const BriefingPage = lazy(() => import('./pages/BriefingPage.tsx').then((m) => ({ default: m.BriefingPage })));
 const TimelinesPage = lazy(() => import('./pages/TimelinesPage.tsx').then((m) => ({ default: m.TimelinesPage })));
 const GuidesPage = lazy(() => import('./pages/GuidesPage.tsx').then((m) => ({ default: m.GuidesPage })));
+const AdvertisePage = lazy(() => import('./pages/AdvertisePage.tsx').then((m) => ({ default: m.AdvertisePage })));
 const AdminPage = lazy(() => import('./pages/AdminPage.tsx').then((m) => ({ default: m.AdminPage })));
 
 class PortalErrorBoundary extends React.Component<
@@ -115,6 +116,8 @@ export default function App() {
               <Route path="/guides" element={<GuidesPage />} />
               <Route path="/guides/:slug" element={<GuidesPage />} />
               <Route path="/search" element={<SearchPage />} />
+              <Route path="/advertise" element={<AdvertisePage />} />
+              <Route path="/book-ad" element={<Navigate to="/advertise" replace />} />
               <Route path="/admin" element={<AdminPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

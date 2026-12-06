@@ -33,9 +33,13 @@ export function TimelinesPage() {
   return (
     <PublicLayout>
       <SeoHead
-        title="News Timelines & Public Data — Maheep News Portal"
-        description="Chronological News Timelines following major Indian policy and technology stories alongside sourced Election and Parliamentary reference dashboards."
+        title="India News Timelines & Data — Maheep E-Paper"
+        description="Track chronological India policy timelines, election milestones, and verified parliamentary public data dashboards on Maheep E-Paper."
         canonicalPath="/timelines"
+        breadcrumbs={[
+          { name: 'Home', path: '/' },
+          { name: 'Timelines & Data', path: '/timelines' },
+        ]}
       />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-12">
