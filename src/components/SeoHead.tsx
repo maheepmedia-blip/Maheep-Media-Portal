@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-export const CANONICAL_ORIGIN = 'https://maheep-media-news.onrender.com';
+export const CANONICAL_ORIGIN = 'https://maheep-media-portal.onrender.com';
 
 interface BreadcrumbItem {
   name: string;
