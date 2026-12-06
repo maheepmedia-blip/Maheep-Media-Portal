@@ -1,32 +1,14 @@
-
-# Maheep News Portal - Search Engine Crawling Policy
+# Maheep Media Portal - robots.txt
+# Public pages are crawlable. Keep private/admin endpoints restricted.
 
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /api/admin
+Disallow: /api/reader
 
-# Google Search
-User-agent: Googlebot
+User-agent: Google-InspectionTool
 Allow: /
-
-# Google News
-User-agent: Googlebot-News
-Allow: /
-
-# Bing Search
-User-agent: Bingbot
-Allow: /
-
-# AI Search Crawlers
-User-agent: GPTBot
-Allow: /
-
-User-agent: OAI-SearchBot
-Allow: /
-
-User-agent: PerplexityBot
-Allow: /
-
-# XML Sitemaps
-Sitemap: https://maheep-media-portal.onrender.com/sitemap.xml
-Sitemap: https://maheep-media-portal.onrender.com/sitemap-news.xml
-Sitemap: https://maheep-media-portal.onrender.com/sitemap-epaper.xml
+Disallow: /admin
+Disallow: /api/admin
+Disallow: /api/reader
