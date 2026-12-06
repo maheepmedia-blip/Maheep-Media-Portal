@@ -1,0 +1,32 @@
+
+# Maheep News Portal - Search Engine Crawling Policy
+
+User-agent: *
+Allow: /
+
+# Google Search
+User-agent: Googlebot
+Allow: /
+
+# Google News
+User-agent: Googlebot-News
+Allow: /
+
+# Bing Search
+User-agent: Bingbot
+Allow: /
+
+# AI Search Crawlers
+User-agent: GPTBot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+# XML Sitemaps
+Sitemap: https://maheep-media-portal.onrender.com/sitemap.xml
+Sitemap: https://maheep-media-portal.onrender.com/sitemap-news.xml
+Sitemap: https://maheep-media-portal.onrender.com/sitemap-epaper.xml
