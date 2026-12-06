@@ -6,7 +6,7 @@ import { CITY_SLUG_ALIASES } from './wire300.ts';
 export const DEFAULT_CANONICAL_ORIGIN = 'https://maheep-media-portal.onrender.com';
 
 export function resolveCanonicalBaseUrl(): string {
-  // The user-confirmed permanent public origin for all canonical SEO URLs.
+  // Confirmed permanent public origin for canonical SEO URLs.
   return DEFAULT_CANONICAL_ORIGIN;
 }
 
