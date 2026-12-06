@@ -20,7 +20,7 @@ const REGION_GROUPS: Array<{ name: string; codes: string[] }> = [
 ];
 
 export function IndiaNewsMap({ states, selectedSlug }: IndiaNewsMapProps) {
-  const { readerToken, setReaderDrawerOpen } = usePortal();
+  const { readerToken, setReaderDrawerOpen, selectedLocalCity } = usePortal();
   const [spotlightSlug, setSpotlightSlug] = useState<string>(selectedSlug || 'uttar-pradesh');
   const [spotlightArticles, setSpotlightArticles] = useState<Article[]>([]);
   const [cities, setCities] = useState<CityItem[]>([]);
@@ -151,6 +151,7 @@ export function IndiaNewsMap({ states, selectedSlug }: IndiaNewsMapProps) {
               <IndiaCityDispatchMap
                 cities={cities}
                 selectedStateSlug={selectedSlug || spotlightSlug}
+                selectedCitySlug={selectedLocalCity || undefined}
                 onSelectStateSlug={(stSlug) => setSpotlightSlug(stSlug)}
               />
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-500 dark:text-neutral-400">

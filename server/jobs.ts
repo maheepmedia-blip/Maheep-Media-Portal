@@ -5,10 +5,12 @@ import { db, getSetting, setSetting } from './db.ts';
 import { retryFailedEmails, sendDailyDigestToSubscribers, sendSystemAlertEmail } from './email.ts';
 import { generateEditionForDate } from './epaper.ts';
 import { runPendingArticlesAiAudit } from './gemini.ts';
-import { retryFailedRssSources, runAllEnabledRssSources } from './rss.ts';
+import { retryFailedRssSources, runAllEnabledRssSources, runDailyLocalNewsCollection } from './rss.ts';
+import { notifyIndexNowUrls } from './seoMiddleware.ts';
 
 export type JobName =
   | 'rss_collect'
+  | 'local_daily_collect'
   | 'rss_retry_failed'
   | 'publish_scheduled'
   | 'ai_audit_pending'
@@ -22,6 +24,7 @@ export type JobName =
 
 export const ALL_JOB_NAMES: JobName[] = [
   'rss_collect',
+  'local_daily_collect',
   'rss_retry_failed',
   'publish_scheduled',
   'ai_audit_pending',
@@ -207,6 +210,18 @@ export async function runManagedJob(
       const imported = results.reduce((acc, r) => acc + r.imported, 0);
       const failedCount = results.filter((r) => r.status === 'failed').length;
       summary = `Processed ${results.length} feeds: imported ${imported} articles (${failedCount} feed errors).`;
+      if (imported > 0) {
+        const latestSlugs = (
+          db.prepare("SELECT slug FROM articles WHERE status = 'published' ORDER BY published_at DESC LIMIT 12").all() as Array<{ slug: string }>
+        ).map((a) => `/news/${encodeURIComponent(a.slug)}`);
+        void notifyIndexNowUrls(['/', '/epaper', '/epaper?section=beacon', '/epaper?section=our-pride', ...latestSlugs]);
+      }
+    } else if (jobName === 'local_daily_collect') {
+      const res = await runDailyLocalNewsCollection();
+      summary = `Daily local sync: ${res.statesSynced} states, ${res.citiesSynced} cities synced (${res.insertedArticles} new local articles).`;
+      if (res.insertedArticles > 0) {
+        void notifyIndexNowUrls(['/', '/states', '/epaper', '/epaper?section=our-pride']);
+      }
     } else if (jobName === 'rss_retry_failed') {
       const results = await retryFailedRssSources();
       const recovered = results.filter((r) => r.status !== 'failed').length;
@@ -225,6 +240,7 @@ export async function runManagedJob(
       try {
         generateEditionForDate(todayIst);
         summary = `Generated daily E-Paper edition for ${todayIst} IST.`;
+        void notifyIndexNowUrls(['/', '/epaper', `/epaper?date=${encodeURIComponent(todayIst)}`]);
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'E-Paper generation error';
         if (ist.hour >= 9 || triggerSource !== 'internal') {
@@ -343,6 +359,29 @@ async function schedulerTick() {
       const nextIso = new Date(lastRunMs + intervalMin * 60_000).toISOString();
       setSetting('rss_next_run_at', nextIso);
     }
+  }
+
+  // 2b. Daily Local News Collection (runs every 2 hours across States & top Cities, or immediately if today IST has < 20 local articles)
+  const localBucket = Math.floor(ist.hour / 2);
+  const todayLocalCount = (
+    db
+      .prepare(
+        "SELECT COUNT(*) as c FROM articles WHERE status = 'published' AND (state_id IS NOT NULL OR city_id IS NOT NULL) AND date(datetime(published_at, '+5 hours', '+30 minutes')) = date(?)",
+      )
+      .get(ist.dateStr) as { c: number }
+  ).c;
+  const localLastRunRaw = getSetting('local_daily_last_run_at', '');
+  const localLastRunMs = localLastRunRaw ? new Date(localLastRunRaw).getTime() : 0;
+  if (
+    todayLocalCount < 20 &&
+    (!localLastRunMs || Number.isNaN(localLastRunMs) || Date.now() - localLastRunMs >= 20 * 60_000)
+  ) {
+    await runManagedJob('local_daily_collect', { triggerSource: 'internal' });
+  } else {
+    await runManagedJob('local_daily_collect', {
+      triggerSource: 'internal',
+      idempotencyKey: `local_daily:${ist.dateStr}:${localBucket}`,
+    });
   }
 
   // 3. Retry failed RSS feeds & failed emails every 30 minutes

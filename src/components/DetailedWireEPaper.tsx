@@ -96,7 +96,8 @@ interface DetailedWireEPaperProps {
   setFullscreen: React.Dispatch<React.SetStateAction<boolean>>;
   initialSlug?: string;
   initialScopeType?: 'city' | 'state' | 'country';
-  onSyncParams?: (scopeType: 'city' | 'state' | 'country', slug: string) => void;
+  initialDate?: string;
+  onSyncParams?: (scopeType: 'city' | 'state' | 'country', slug: string, date?: string) => void;
   onSelectDesk?: (desk: MastheadDeskTarget) => void;
   broadsheetAd: Advertisement | null;
 }
@@ -159,11 +160,12 @@ export function DetailedWireEPaper({
   setFullscreen,
   initialSlug,
   initialScopeType,
+  initialDate,
   onSyncParams,
   onSelectDesk,
   broadsheetAd,
 }: DetailedWireEPaperProps) {
-  const { language } = usePortal();
+  const { language, cities: portalCities, recentLocalCities, selectedLocalCity, selectCityEdition } = usePortal();
   const isHi = language === 'hi';
 
   const defaultScopeType: 'city' | 'state' | 'country' =
@@ -178,7 +180,7 @@ export function DetailedWireEPaper({
   const defaultSlug =
     initialSlug ||
     (deskMode === 'our-pride'
-      ? 'mumbai'
+      ? selectedLocalCity || 'mumbai'
       : deskMode === 'worldwire'
         ? 'united-states'
         : defaultScopeType === 'state'
@@ -189,7 +191,7 @@ export function DetailedWireEPaper({
   const [scopeSlug, setScopeSlug] = useState<string>(defaultSlug);
 
   // Directory datasets
-  const [cities, setCities] = useState<CityItem[]>([]);
+  const [cities, setCities] = useState<CityItem[]>(() => portalCities);
   const [states, setStates] = useState<StateItem[]>([]);
   const [countries, setCountries] = useState<CountryDirectoryItem[]>([]);
   const [dirSearch, setDirSearch] = useState('');
@@ -198,7 +200,7 @@ export function DetailedWireEPaper({
   // Edition & pagination state
   const [page, setPage] = useState(1);
   const [beat, setBeat] = useState('all');
-  const [dateFilter, setDateFilter] = useState('');
+  const [dateFilter, setDateFilter] = useState(() => (initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate) ? initialDate : ''));
   const [sidebarTab, setSidebarTab] = useState<'locations' | 'categories' | 'dates'>('locations');
   const [storyQuery, setStoryQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -220,6 +222,16 @@ export function DetailedWireEPaper({
   } | null>(null);
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
 
+  const fmtIstDate = (d: Date) =>
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(d);
+  const todayIst = fmtIstDate(new Date());
+  const yesterdayIst = fmtIstDate(new Date(Date.now() - 86_400_000));
+
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setDebouncedQuery(storyQuery.trim());
@@ -227,10 +239,15 @@ export function DetailedWireEPaper({
     return () => window.clearTimeout(timer);
   }, [storyQuery]);
 
+  const prevDeskModeRef = useRef(deskMode);
   useEffect(() => {
+    const deskChanged = prevDeskModeRef.current !== deskMode;
+    prevDeskModeRef.current = deskMode;
     setPage(1);
     setBeat('all');
-    setDateFilter('');
+    if (deskChanged) {
+      setDateFilter('');
+    }
     setSidebarTab('locations');
     setStoryQuery('');
     setDebouncedQuery('');
@@ -240,7 +257,9 @@ export function DetailedWireEPaper({
 
     if (deskMode === 'our-pride') {
       setScopeType('city');
-      setScopeSlug(initialScopeType === 'city' && initialSlug ? initialSlug : 'mumbai');
+      setScopeSlug(
+        (initialScopeType === 'city' && initialSlug) || selectedLocalCity || 'mumbai',
+      );
     } else if (deskMode === 'worldwire') {
       setScopeType('country');
       setScopeSlug(initialScopeType === 'country' && initialSlug && initialSlug !== 'india' ? initialSlug : 'united-states');
@@ -272,6 +291,12 @@ export function DetailedWireEPaper({
       setPage(1);
     }
   }, [initialSlug, initialScopeType]);
+
+  useEffect(() => {
+    if (cities.length === 0 && portalCities.length > 0) {
+      setCities(portalCities);
+    }
+  }, [cities.length, portalCities]);
 
   useEffect(() => {
     let active = true;
@@ -354,7 +379,7 @@ export function DetailedWireEPaper({
 
   useEffect(() => {
     void loadWire(false);
-    if (onSyncParams) onSyncParams(scopeType, scopeSlug);
+    if (onSyncParams) onSyncParams(scopeType, scopeSlug, dateFilter);
     return () => {
       if (activeAbortRef.current) activeAbortRef.current.abort();
     };
@@ -465,7 +490,7 @@ export function DetailedWireEPaper({
 
   const filteredCities = useMemo(() => {
     const q = dirSearch.trim().toLowerCase();
-    return cities.filter((c) => {
+    const base = cities.filter((c) => {
       if (dirGroupFilter && c.state_name !== dirGroupFilter) return false;
       if (!q) return true;
       return (
@@ -473,16 +498,85 @@ export function DetailedWireEPaper({
         c.state_name.toLowerCase().includes(q)
       );
     });
-  }, [cities, dirSearch, dirGroupFilter]);
+    if (q) return base;
+    const priorityOrder = [
+      ...(scopeType === 'city' && scopeSlug ? [scopeSlug] : []),
+      ...recentLocalCities,
+    ];
+    if (priorityOrder.length === 0) return base;
+    const priorityRank = new Map<string, number>();
+    priorityOrder.forEach((slug, idx) => {
+      if (!priorityRank.has(slug)) priorityRank.set(slug, idx);
+    });
+    return [...base].sort((a, b) => {
+      const aPri = priorityRank.get(a.slug);
+      const bPri = priorityRank.get(b.slug);
+      if (aPri !== undefined && bPri !== undefined) return aPri - bPri;
+      if (aPri !== undefined) return -1;
+      if (bPri !== undefined) return 1;
+      return a.rank - b.rank;
+    });
+  }, [cities, dirSearch, dirGroupFilter, scopeType, scopeSlug, recentLocalCities]);
+
+  const displayQuickCities = useMemo(() => {
+    const bySlug = new Map(cities.map((c) => [c.slug, c]));
+    const formatFallbackLabel = (slug: string) =>
+      slug
+        .split('-')
+        .filter(Boolean)
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(' ');
+    const quickMap = new Map<string, string>(QUICK_CITIES.map((c) => [c.slug, c.label]));
+    const orderedSlugs = [
+      ...(scopeType === 'city' && scopeSlug ? [scopeSlug] : []),
+      ...recentLocalCities,
+      ...QUICK_CITIES.map((c) => c.slug),
+    ];
+    const seen = new Set<string>();
+    const out: Array<{ slug: string; label: string; isRecent?: boolean }> = [];
+    for (const slug of orderedSlugs) {
+      if (!slug || seen.has(slug)) continue;
+      seen.add(slug);
+      const cityItem = bySlug.get(slug);
+      const label =
+        cityItem?.name.replace(' (town)', '') ||
+        (scopeType === 'city' && scopeSlug === slug && wireData?.scope?.label) ||
+        quickMap.get(slug) ||
+        formatFallbackLabel(slug);
+      out.push({
+        slug,
+        label,
+        isRecent: slug === scopeSlug || recentLocalCities.includes(slug),
+      });
+    }
+    return out;
+  }, [cities, scopeType, scopeSlug, recentLocalCities, wireData?.scope?.label]);
 
   const filteredStates = useMemo(() => {
     const q = dirSearch.trim().toLowerCase();
-    return states.filter((s) => {
+    const base = states.filter((s) => {
       if (dirGroupFilter && s.type !== dirGroupFilter) return false;
       if (!q) return true;
       return s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q);
     });
-  }, [states, dirSearch, dirGroupFilter]);
+    if (q || scopeType !== 'state' || !scopeSlug) return base;
+    const idx = base.findIndex((s) => s.slug === scopeSlug);
+    if (idx <= 0) return base;
+    return [base[idx], ...base.slice(0, idx), ...base.slice(idx + 1)];
+  }, [states, dirSearch, dirGroupFilter, scopeType, scopeSlug]);
+
+  const displayQuickStates = useMemo(() => {
+    const items: Array<{ type: 'country' | 'state'; slug: string; label: string }> = [...QUICK_STATES];
+    if (scopeType === 'state' && scopeSlug && !items.some((i) => i.type === 'state' && i.slug === scopeSlug)) {
+      const st = states.find((s) => s.slug === scopeSlug);
+      items.unshift({
+        type: 'state',
+        slug: scopeSlug,
+        label: st?.name || wireData?.scope?.label || scopeSlug,
+      });
+    }
+    return items;
+  }, [scopeType, scopeSlug, states, wireData?.scope?.label]);
 
   const worldCountries = useMemo(
     () => countries.filter((c) => (deskMode === 'worldwire' ? c.slug !== 'india' : true)),
@@ -497,7 +591,7 @@ export function DetailedWireEPaper({
 
   const filteredCountries = useMemo(() => {
     const q = dirSearch.trim().toLowerCase();
-    return worldCountries.filter((c) => {
+    const base = worldCountries.filter((c) => {
       if (dirGroupFilter && c.region !== dirGroupFilter) return false;
       if (!q) return true;
       return (
@@ -506,7 +600,28 @@ export function DetailedWireEPaper({
         c.region.toLowerCase().includes(q)
       );
     });
-  }, [worldCountries, dirSearch, dirGroupFilter]);
+    if (q || scopeType !== 'country' || !scopeSlug) return base;
+    const idx = base.findIndex((c) => c.slug === scopeSlug);
+    if (idx <= 0) return base;
+    return [base[idx], ...base.slice(0, idx), ...base.slice(idx + 1)];
+  }, [worldCountries, dirSearch, dirGroupFilter, scopeType, scopeSlug]);
+
+  const displayQuickCountries = useMemo(() => {
+    const items: Array<{ slug: string; label: string }> = [...QUICK_COUNTRIES];
+    if (
+      deskMode === 'worldwire' &&
+      scopeType === 'country' &&
+      scopeSlug &&
+      !items.some((i) => i.slug === scopeSlug)
+    ) {
+      const ct = worldCountries.find((c) => c.slug === scopeSlug);
+      items.unshift({
+        slug: scopeSlug,
+        label: ct?.name || wireData?.scope?.label || scopeSlug,
+      });
+    }
+    return items;
+  }, [deskMode, scopeType, scopeSlug, worldCountries, wireData?.scope?.label]);
 
   const sheetClass =
     paperTheme === 'sepia'
@@ -580,6 +695,13 @@ export function DetailedWireEPaper({
     setPage(1);
     setBeat('all');
     setDateFilter('');
+    if (onSyncParams) {
+      onSyncParams(nextType, nextSlug, '');
+    }
+    if (nextType === 'city') {
+      const matched = cities.find((c) => c.slug === nextSlug);
+      selectCityEdition(nextSlug, matched?.state_slug || undefined);
+    }
   };
 
   const deskTitle = isHi
@@ -904,9 +1026,64 @@ export function DetailedWireEPaper({
             )}
 
             {sidebarTab === 'dates' && (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <div className="flex items-center gap-1.5 text-[11px] font-semibold text-neutral-500 dark:text-neutral-400">
                   <Calendar className="w-3.5 h-3.5" /> {isHi ? 'तिथि के अनुसार ई-पेपर चुनें व डाउनलोड करें' : 'Filter or Download by Date'}
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDateFilter(todayIst);
+                      setPage(1);
+                    }}
+                    className={`px-2.5 py-1.5 rounded-sm border font-semibold transition-colors ${
+                      dateFilter === todayIst
+                        ? 'bg-[#00652E] text-white border-[#00652E]'
+                        : 'border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-200 hover:border-[#00652E]'
+                    }`}
+                  >
+                    {isHi ? 'आज' : 'Today'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDateFilter(yesterdayIst);
+                      setPage(1);
+                    }}
+                    className={`px-2.5 py-1.5 rounded-sm border font-semibold transition-colors ${
+                      dateFilter === yesterdayIst
+                        ? 'bg-[#00652E] text-white border-[#00652E]'
+                        : 'border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-200 hover:border-[#00652E]'
+                    }`}
+                  >
+                    {isHi ? 'कल' : 'Yesterday'}
+                  </button>
+                </div>
+                <div className="flex items-center gap-1">
+                  <input
+                    aria-label="Pick E-Paper edition date"
+                    type="date"
+                    value={dateFilter}
+                    max={todayIst}
+                    onChange={(e) => {
+                      setDateFilter(e.target.value);
+                      setPage(1);
+                    }}
+                    className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono-tabular rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950"
+                  />
+                  {dateFilter && (
+                    <button
+                      type="button"
+                      disabled={Boolean(downloadingKey)}
+                      onClick={() => void downloadSelectedEpaper({ key: 'date-picker', dateOverride: dateFilter })}
+                      title={`Download ${dateFilter} E-Paper`}
+                      aria-label={`Download ${dateFilter} E-Paper`}
+                      className="p-2 rounded border border-neutral-200 dark:border-neutral-700 hover:border-[#00652E] text-[#00652E] dark:text-[#4ade80] shrink-0 disabled:opacity-50"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
                 <div className="flex items-center gap-1">
                   <button
@@ -935,7 +1112,7 @@ export function DetailedWireEPaper({
                     <Download className="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <div className="space-y-1 max-h-[380px] overflow-y-auto pr-1">
+                <div className="space-y-1 max-h-[340px] overflow-y-auto pr-1">
                   {(wireData?.availableDates || []).map((d) => {
                     const active = dateFilter === d.date;
                     return (
@@ -977,12 +1154,18 @@ export function DetailedWireEPaper({
 
       {/* Main Reader Area */}
       <div className={`${fullscreen ? 'lg:col-span-12' : 'lg:col-span-9'} space-y-4`}>
-        {/* Quiet 1-Line Quick Switch Strip */}
+        {/* Quiet 1-Line Quick Switch Strip (includes selected & recent cities first) */}
         {!fullscreen && (
           <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs no-print">
-            <span className="font-semibold text-neutral-500 dark:text-neutral-400 shrink-0">Quick Switch:</span>
+            <span className="font-semibold text-neutral-500 dark:text-neutral-400 shrink-0">
+              {deskMode === 'our-pride'
+                ? isHi
+                  ? 'चयनित व प्रमुख शहर:'
+                  : 'Selected & Quick Cities:'
+                : 'Quick Switch:'}
+            </span>
             {deskMode === 'our-pride' &&
-              QUICK_CITIES.map((c) => {
+              displayQuickCities.map((c) => {
                 const active = scopeType === 'city' && scopeSlug === c.slug;
                 return (
                   <button
@@ -992,7 +1175,9 @@ export function DetailedWireEPaper({
                     className={`px-2.5 py-1 rounded border transition-colors whitespace-nowrap shrink-0 ${
                       active
                         ? 'bg-[#00652E] text-white border-[#00652E] font-semibold'
-                        : 'bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 hover:border-[#00652E]'
+                        : c.isRecent
+                          ? 'bg-[#EAF5E5]/70 dark:bg-[#00451F]/30 text-[#00652E] dark:text-[#4ade80] border-[#00652E]/40 font-medium'
+                          : 'bg-white dark:bg-neutral-900 border-neutral-200 dark:border-neutral-800 hover:border-[#00652E]'
                     }`}
                   >
                     {c.label}
@@ -1000,7 +1185,7 @@ export function DetailedWireEPaper({
                 );
               })}
             {deskMode === 'beacon' &&
-              QUICK_STATES.map((st) => {
+              displayQuickStates.map((st) => {
                 const active = scopeType === st.type && scopeSlug === st.slug;
                 return (
                   <button
@@ -1018,7 +1203,7 @@ export function DetailedWireEPaper({
                 );
               })}
             {deskMode === 'worldwire' &&
-              QUICK_COUNTRIES.map((ct) => {
+              displayQuickCountries.map((ct) => {
                 const active = scopeType === 'country' && scopeSlug === ct.slug;
                 return (
                   <button
@@ -1337,7 +1522,7 @@ export function DetailedWireEPaper({
                 onSelectDesk={onSelectDesk}
               />
 
-              {broadsheetAd && (
+              {broadsheetAd ? (
                 <div className="border border-[#00652E]/35 rounded p-3 text-xs flex flex-wrap items-center justify-between gap-2">
                   <span>
                     <strong>Advertisement</strong>
@@ -1353,6 +1538,19 @@ export function DetailedWireEPaper({
                       {broadsheetAd.cta_text || 'Learn More'} →
                     </a>
                   )}
+                </div>
+              ) : (
+                <div className="no-print border border-dashed border-neutral-300 dark:border-neutral-700 rounded-sm px-3.5 py-2 text-xs flex flex-wrap items-center justify-between gap-2 opacity-90">
+                  <span>
+                    <strong className="text-[#00652E] dark:text-[#4ade80]">Advertisement Space · E-Paper Broadsheet</strong>
+                    {' · '}Reach readers across 339 cities &amp; 36 States/UTs
+                  </span>
+                  <a
+                    href="/contact?inquiry=advertising&slot=epaper_banner"
+                    className="font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline"
+                  >
+                    Book Ad Space →
+                  </a>
                 </div>
               )}
 

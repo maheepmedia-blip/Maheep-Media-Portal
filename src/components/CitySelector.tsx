@@ -35,7 +35,7 @@ export function CitySelector({
   align = 'left',
   ariaLabel = 'Select Indian city',
 }: CitySelectorProps) {
-  const { cities } = usePortal();
+  const { cities, recentLocalCities } = usePortal();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -74,22 +74,41 @@ export function CitySelector({
 
   const quickCities = useMemo(() => {
     const bySlug = new Map(cities.map((c) => [c.slug, c]));
-    return TOP_CITY_SLUGS.map((s) => bySlug.get(s)).filter((c): c is CityItem => Boolean(c));
-  }, [cities]);
+    const orderedSlugs = [
+      ...(value ? [value] : []),
+      ...recentLocalCities,
+      ...TOP_CITY_SLUGS,
+    ];
+    const seen = new Set<string>();
+    const list: CityItem[] = [];
+    for (const slug of orderedSlugs) {
+      if (!slug || seen.has(slug)) continue;
+      const found = bySlug.get(slug);
+      if (found) {
+        seen.add(slug);
+        list.push(found);
+      }
+    }
+    return list.slice(0, 8);
+  }, [cities, value, recentLocalCities]);
 
   const filteredCities = useMemo(() => {
     const q = query.trim().toLowerCase();
     const base = stateFilter ? cities.filter((c) => c.state_slug === stateFilter) : cities;
-    if (!q) return base.slice(0, 120);
-    return base
-      .filter(
-        (c) =>
-          c.name.toLowerCase().includes(q) ||
-          c.state_name.toLowerCase().includes(q) ||
-          (c.state_code || '').toLowerCase().includes(q),
-      )
-      .slice(0, 120);
-  }, [cities, stateFilter, query]);
+    const matched = !q
+      ? base
+      : base.filter(
+          (c) =>
+            c.name.toLowerCase().includes(q) ||
+            c.state_name.toLowerCase().includes(q) ||
+            (c.state_code || '').toLowerCase().includes(q),
+        );
+    if (!value) return matched;
+    const selectedIdx = matched.findIndex((c) => c.slug === value);
+    if (selectedIdx <= 0) return matched;
+    const pinned = matched[selectedIdx];
+    return [pinned, ...matched.slice(0, selectedIdx), ...matched.slice(selectedIdx + 1)];
+  }, [cities, stateFilter, query, value]);
 
   const activeLabel = activeCity ? activeCity.name.replace(' (town)', '') : placeholder;
 
@@ -165,7 +184,7 @@ export function CitySelector({
                     All Cities
                   </button>
                 )}
-                {quickCities.slice(0, 6).map((ct) => {
+                {quickCities.map((ct) => {
                   const selected = ct.slug === value;
                   return (
                     <button

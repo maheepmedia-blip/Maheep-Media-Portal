@@ -800,13 +800,15 @@ export function EPaperPage() {
                     : 'united-states'
                   : searchParams.get('slug') || (searchParams.get('scopeType') === 'state' ? 'maharashtra' : 'india')
             }
-            onSyncParams={(nextScopeType, nextSlug) => {
+            initialDate={searchParams.get('date') || ''}
+            onSyncParams={(nextScopeType, nextSlug, nextDate) => {
               const qp: Record<string, string> = {
                 section: paperSection,
                 scopeType: nextScopeType,
                 slug: nextSlug,
               };
               if (nextScopeType === 'city') qp.city = nextSlug;
+              if (nextDate) qp.date = nextDate;
               setSearchParams(qp, { replace: true });
             }}
             onSelectDesk={selectEditionDesk}
@@ -1421,7 +1423,22 @@ export function EPaperPage() {
                         onSelectDesk={selectEditionDesk}
                       />
 
-                      {broadsheetAd && <BroadsheetSponsorBox ad={broadsheetAd} paperTheme={paperTheme} />}
+                      {broadsheetAd ? (
+                        <BroadsheetSponsorBox ad={broadsheetAd} paperTheme={paperTheme} />
+                      ) : (
+                        <div className="no-print mb-6 border border-dashed border-neutral-300 dark:border-neutral-700 rounded-sm px-3.5 py-2 text-xs flex flex-wrap items-center justify-between gap-2 opacity-90">
+                          <span>
+                            <strong className="text-[#00652E] dark:text-[#4ade80]">Advertisement Space · E-Paper Edition</strong>
+                            {' · '}Sponsor daily A4 Broadsheet &amp; PDF downloads
+                          </span>
+                          <Link
+                            to="/contact?inquiry=advertising&slot=epaper_banner"
+                            className="font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline"
+                          >
+                            Book Ad Space →
+                          </Link>
+                        </div>
+                      )}
 
                       <div className="max-w-2xl mx-auto space-y-8">
                         {activePage.articles.map((art, idx) => {
@@ -1522,9 +1539,22 @@ export function EPaperPage() {
                           onSelectDesk={selectEditionDesk}
                         />
 
-                        {broadsheetAd && (
+                        {broadsheetAd ? (
                           <div className="mb-5">
                             <BroadsheetSponsorBox ad={broadsheetAd} paperTheme={paperTheme} />
+                          </div>
+                        ) : (
+                          <div className="no-print mb-5 border border-dashed border-neutral-300 dark:border-neutral-700 rounded-sm px-3.5 py-2 text-xs flex flex-wrap items-center justify-between gap-2 opacity-90">
+                            <span>
+                              <strong className="text-[#00652E] dark:text-[#4ade80]">Advertisement Space · E-Paper Broadsheet</strong>
+                              {' · '}Sponsor daily 25-page Digital Broadsheet &amp; A4 PDFs
+                            </span>
+                            <Link
+                              to="/contact?inquiry=advertising&slot=epaper_banner"
+                              className="font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline"
+                            >
+                              Book Ad Space →
+                            </Link>
                           </div>
                         )}
 

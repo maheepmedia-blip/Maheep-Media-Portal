@@ -25,7 +25,17 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png', 'push-sw.js', 'robots.txt'],
+        includeAssets: [
+          'icon.svg',
+          'apple-touch-icon.png',
+          'push-sw.js',
+          'robots.txt',
+          'google8f9735df726fff17.html',
+          'sitemap_index.xml',
+          'sitemap.xml',
+          'sitemap-news.xml',
+          'sitemap-epaper.xml',
+        ],
         manifest: {
           id: '/',
           name: 'Maheep News Portal — India News & E-Paper',
@@ -94,6 +104,7 @@ export default defineConfig(({ mode }) => {
             /^\/llms(-full)?\.txt$/,
             /^\/opensearch\.xml$/,
             /^\/maheep-indexnow\.txt$/,
+            /^\/google[a-zA-Z0-9_-]+\.html$/,
             /^\/\.well-known\//,
           ],
           runtimeCaching: [

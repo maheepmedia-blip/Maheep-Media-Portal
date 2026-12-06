@@ -133,12 +133,14 @@ export function generateEditionForDate(editionDate: string) {
                image_url, image_rights, source_name, source_url, author, language, published_at
         FROM wire_dispatches
         WHERE language = 'en'
-        ORDER BY CASE WHEN scope_slug = 'india' THEN 0 WHEN scope_type IN ('state', 'city') THEN 1 ELSE 2 END,
-                 CASE WHEN date(datetime(published_at, '+5 hours', '+30 minutes')) <= date(?) THEN 0 ELSE 1 END,
+        ORDER BY CASE WHEN date(datetime(published_at, '+5 hours', '+30 minutes')) = date(?) THEN 0
+                      WHEN date(datetime(published_at, '+5 hours', '+30 minutes')) <= date(?) THEN 1
+                      ELSE 2 END,
+                 CASE WHEN scope_type IN ('city', 'state') THEN 0 WHEN scope_slug = 'india' THEN 1 ELSE 2 END,
                  published_at DESC
         LIMIT 1200
       `)
-      .all(editionDate) as Array<Record<string, unknown>>;
+      .all(editionDate, editionDate) as Array<Record<string, unknown>>;
 
     for (const w of wireRows) {
       if (published.length >= TARGET_EDITION_STORIES) break;

@@ -60,6 +60,8 @@ import {
   createSlug,
   fetchAndParseFeed,
   fetchLiveCityWire,
+  fetchLiveIndiaLocalDailyWire,
+  fetchLiveStateWire,
   runAllEnabledRssSources,
   runSingleRssSource,
   syncDailyEditionsForRecentArticles,
@@ -179,6 +181,12 @@ export function registerApiRoutes(app: Express): void {
     });
   });
 
+  app.get('/google8f9735df726fff17.html', (_req, res) => {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.send('google-site-verification: google8f9735df726fff17.html');
+  });
+
   app.get('/robots.txt', (req, res) => {
     const baseUrl = resolvePublicBaseUrl(req);
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -187,17 +195,53 @@ export function registerApiRoutes(app: Express): void {
       [
         'User-agent: *',
         'Allow: /',
+        'Allow: /sitemap_index.xml',
+        'Allow: /sitemap.xml',
+        'Allow: /sitemap-news.xml',
+        'Allow: /sitemap-epaper.xml',
+        'Allow: /api/home',
+        'Allow: /api/articles',
+        'Allow: /api/editions',
+        'Allow: /api/epaper/',
+        'Allow: /api/states',
+        'Allow: /api/cities',
+        'Allow: /api/guides',
+        'Allow: /api/categories',
+        'Allow: /api/media/',
         'Disallow: /admin',
-        'Disallow: /api/',
+        'Disallow: /api/admin',
+        'Disallow: /api/reader',
         '',
         'User-agent: Googlebot',
         'Allow: /',
+        'Disallow: /admin',
+        'Disallow: /api/admin',
+        '',
+        'User-agent: Googlebot-Mobile',
+        'Allow: /',
+        'Disallow: /admin',
+        'Disallow: /api/admin',
+        '',
+        'User-agent: Google-InspectionTool',
+        'Allow: /',
+        'Disallow: /admin',
+        'Disallow: /api/admin',
         '',
         'User-agent: Googlebot-News',
+        'Allow: /',
+        'Disallow: /admin',
+        'Disallow: /api/admin',
+        '',
+        'User-agent: Googlebot-Image',
+        'Allow: /',
+        '',
+        'User-agent: AdsBot-Google',
         'Allow: /',
         '',
         'User-agent: Bingbot',
         'Allow: /',
+        'Disallow: /admin',
+        'Disallow: /api/admin',
         '',
         'User-agent: GPTBot',
         'Allow: /',
@@ -217,12 +261,25 @@ export function registerApiRoutes(app: Express): void {
         'User-agent: Google-Extended',
         'Allow: /',
         '',
+        `Sitemap: ${baseUrl}/sitemap_index.xml`,
         `Sitemap: ${baseUrl}/sitemap.xml`,
         `Sitemap: ${baseUrl}/sitemap-news.xml`,
         `Sitemap: ${baseUrl}/sitemap-epaper.xml`,
-        `Host: ${new URL(baseUrl).host}`,
       ].join('\n'),
     );
+  });
+
+  app.get('/sitemap_index.xml', (req, res) => {
+    const baseUrl = resolvePublicBaseUrl(req);
+    const nowIso = new Date().toISOString();
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=900');
+    res.send(`<?xml version="1.0" encoding="UTF-8"?>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <sitemap><loc>${baseUrl}/sitemap.xml</loc><lastmod>${nowIso}</lastmod></sitemap>
+  <sitemap><loc>${baseUrl}/sitemap-news.xml</loc><lastmod>${nowIso}</lastmod></sitemap>
+  <sitemap><loc>${baseUrl}/sitemap-epaper.xml</loc><lastmod>${nowIso}</lastmod></sitemap>
+</sitemapindex>`);
   });
 
   app.get('/sitemap.xml', (req, res) => {
@@ -294,10 +351,10 @@ export function registerApiRoutes(app: Express): void {
     );
   });
 
-  // Google News Sitemap (last 48 hours of published stories)
+  // Google News Sitemap (last 48 hours of published stories, falling back to latest 100 if quiet)
   app.get('/sitemap-news.xml', (req, res) => {
     const baseUrl = resolvePublicBaseUrl(req);
-    const recent = db
+    let recent = db
       .prepare(`
         SELECT slug, title, language, published_at
         FROM articles
@@ -306,6 +363,18 @@ export function registerApiRoutes(app: Express): void {
         LIMIT 250
       `)
       .all() as Array<{ slug: string; title: string; language: 'en' | 'hi'; published_at: string }>;
+
+    if (recent.length === 0) {
+      recent = db
+        .prepare(`
+          SELECT slug, title, language, published_at
+          FROM articles
+          WHERE status = 'published'
+          ORDER BY published_at DESC
+          LIMIT 100
+        `)
+        .all() as Array<{ slug: string; title: string; language: 'en' | 'hi'; published_at: string }>;
+    }
 
     const items = recent.map(
       (a) => `<url>
@@ -748,6 +817,34 @@ ${itemsXml}
     };
   };
 
+  const mapWireToNewsItem = (
+    w: Record<string, unknown>,
+    fallbackLabel = 'Our Pride · Local',
+  ): TranslatableNewsItem => {
+    const wId = String(w.id || '');
+    const title = String(w.title || '').trim();
+    const sType = String(w.scope_type || 'state');
+    const sLabel = String(w.scope_label || '').split('·')[0].trim();
+    return {
+      id: wId,
+      title,
+      slug: wId,
+      summary: String(w.summary || title),
+      content: String(w.detailed_body || w.summary || title),
+      image_url: String(w.image_url || ''),
+      image_rights: String(w.image_rights || ''),
+      source_name: String(w.source_name || fallbackLabel),
+      source_url: String(w.source_url || ''),
+      author: String(w.author || w.source_name || 'Local Bureau'),
+      language: String(w.language || 'en'),
+      published_at: String(w.published_at || new Date().toISOString()),
+      category_name: String(w.scope_label || fallbackLabel),
+      category_slug: 'state',
+      state_name: sType === 'state' ? sLabel : undefined,
+      city_name: sType === 'city' ? sLabel : undefined,
+    } as unknown as TranslatableNewsItem;
+  };
+
   app.get('/api/edition-dates', (req, res) => {
     const editionRaw = String(req.query.edition || 'all').trim();
     const stateRaw = String(req.query.state || '').trim();
@@ -758,7 +855,7 @@ ${itemsXml}
     const params: unknown[] = [...ed.params];
 
     const whereSql = `${conditions.join(' AND ')}${ed.sql}`;
-    const dates = db
+    const artDates = db
       .prepare(`
         SELECT date(datetime(a.published_at, '+5 hours', '+30 minutes')) as date,
                COUNT(*) as count
@@ -774,6 +871,33 @@ ${itemsXml}
       `)
       .all(...params) as Array<{ date: string; count: number }>;
 
+    const dateCounts = new Map<string, number>();
+    for (const r of artDates) {
+      if (r.date) dateCounts.set(r.date, Number(r.count) || 0);
+    }
+
+    // Merge matching wire_dispatches dates for local / city / state views so every day appears
+    if (ed.edition === 'local' || cityRaw || stateRaw) {
+      let wireDateSql = "SELECT date(datetime(published_at, '+5 hours', '+30 minutes')) as date, COUNT(*) as count FROM wire_dispatches WHERE language = 'en'";
+      const wireParams: unknown[] = [];
+      if (cityRaw && cityRaw !== 'all') {
+        wireDateSql += " AND scope_type = 'city' AND scope_slug = ?";
+        wireParams.push(cityRaw);
+      } else if (stateRaw && stateRaw !== 'all' && stateRaw !== 'any') {
+        wireDateSql += " AND scope_type = 'state' AND scope_slug = ?";
+        wireParams.push(stateRaw);
+      } else {
+        wireDateSql += " AND scope_type IN ('city', 'state')";
+      }
+      wireDateSql += ' GROUP BY date HAVING date IS NOT NULL ORDER BY date DESC LIMIT 30';
+      const wDates = db.prepare(wireDateSql).all(...wireParams) as Array<{ date: string; count: number }>;
+      for (const wd of wDates) {
+        if (wd.date) {
+          dateCounts.set(wd.date, Math.max(dateCounts.get(wd.date) || 0, Number(wd.count) || 0));
+        }
+      }
+    }
+
     const todayIst = getTodayIndiaDate();
     const yesterdayIst = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Asia/Kolkata',
@@ -781,6 +905,22 @@ ${itemsXml}
       month: '2-digit',
       day: '2-digit',
     }).format(new Date(Date.now() - 86_400_000));
+
+    // Ensure rolling last 10 days are always surfaced cleanly for daily browsing
+    for (let i = 0; i < 10; i++) {
+      const d = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(new Date(Date.now() - i * 86_400_000));
+      if (!dateCounts.has(d)) dateCounts.set(d, 0);
+    }
+
+    const dates = Array.from(dateCounts.entries())
+      .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+      .slice(0, 30)
+      .map(([date, count]) => ({ date, count }));
 
     res.setHeader('Cache-Control', 'no-store');
     res.json({
@@ -813,23 +953,83 @@ ${itemsXml}
     const fullWhere = `${baseConditions.join(' AND ')}${ed.sql}${dateClause}`;
     const fullParams = [...baseParams, ...ed.params, ...dateParams];
 
+    const runHomeQueries = () => {
+      const f = db
+        .prepare(`${ARTICLE_SELECT} WHERE ${fullWhere} ORDER BY date(datetime(a.published_at, '+5 hours', '+30 minutes')) DESC, CASE WHEN TRIM(COALESCE(a.image_url, '')) != '' AND a.image_url NOT LIKE '/src/assets/%' THEN 0 ELSE 1 END, CASE WHEN a.source_url != '' THEN 0 ELSE 1 END, a.featured DESC, a.breaking DESC, a.published_at DESC LIMIT 6`)
+        .all(...fullParams) as TranslatableNewsItem[];
+      const exIds = f.map((a) => String(a.id || ''));
+      const notFeat = exIds.length > 0 ? ` AND a.id NOT IN (${exIds.map(() => '?').join(',')})` : '';
+      const l = db
+        .prepare(`${ARTICLE_SELECT} WHERE ${fullWhere}${notFeat} ORDER BY date(datetime(a.published_at, '+5 hours', '+30 minutes')) DESC, CASE WHEN TRIM(COALESCE(a.image_url, '')) != '' AND a.image_url NOT LIKE '/src/assets/%' THEN 0 ELSE 1 END, CASE WHEN a.source_url != '' THEN 0 ELSE 1 END, a.published_at DESC LIMIT 24`)
+        .all(...fullParams, ...exIds) as TranslatableNewsItem[];
+      return { f, exIds, notFeat, l };
+    };
+
     let breaking = db
       .prepare(`${ARTICLE_SELECT} WHERE a.status = 'published' AND a.breaking = 1${ed.sql} ORDER BY CASE WHEN a.source_url != '' THEN 0 ELSE 1 END, a.published_at DESC LIMIT 10`)
       .all(...ed.params) as TranslatableNewsItem[];
 
-    let featured = db
-      .prepare(`${ARTICLE_SELECT} WHERE ${fullWhere} ORDER BY date(datetime(a.published_at, '+5 hours', '+30 minutes')) DESC, CASE WHEN TRIM(COALESCE(a.image_url, '')) != '' AND a.image_url NOT LIKE '/src/assets/%' THEN 0 ELSE 1 END, CASE WHEN a.source_url != '' THEN 0 ELSE 1 END, a.featured DESC, a.breaking DESC, a.published_at DESC LIMIT 6`)
-      .all(...fullParams) as TranslatableNewsItem[];
+    let { f: featured, exIds: excludeFeaturedIds, notFeat: notFeaturedClause, l: latest } = runHomeQueries();
 
-    const excludeFeaturedIds = featured.map((a) => String(a.id || ''));
-    const notFeaturedClause =
-      excludeFeaturedIds.length > 0
-        ? ` AND a.id NOT IN (${excludeFeaturedIds.map(() => '?').join(',')})`
-        : '';
+    // If user is browsing Local / City / State edition (or a specific date) with few DB articles, fetch real RSS dispatches live for that exact day
+    if ((ed.edition === 'local' || cityRaw || stateRaw) && featured.length + latest.length < 8) {
+      if (cityRaw && cityRaw !== 'all') {
+        const cityRow = db
+          .prepare('SELECT id, name, slug, state_id, state_name FROM cities WHERE slug = ? LIMIT 1')
+          .get(cityRaw) as
+          | { id: string; name: string; slug: string; state_id: string | null; state_name: string }
+          | undefined;
+        if (cityRow) {
+          await fetchLiveCityWire(cityRow, false, validDate).catch(() => null);
+        }
+      } else if (stateRaw && stateRaw !== 'all' && stateRaw !== 'any') {
+        const stateRow = db
+          .prepare('SELECT id, name, slug FROM states WHERE slug = ? LIMIT 1')
+          .get(stateRaw) as { id: string; name: string; slug: string } | undefined;
+        if (stateRow) {
+          await fetchLiveStateWire(stateRow, validDate, false).catch(() => null);
+        }
+      } else {
+        await fetchLiveIndiaLocalDailyWire(validDate, false).catch(() => null);
+      }
+      ({ f: featured, exIds: excludeFeaturedIds, notFeat: notFeaturedClause, l: latest } = runHomeQueries());
+    }
 
-    let latest = db
-      .prepare(`${ARTICLE_SELECT} WHERE ${fullWhere}${notFeaturedClause} ORDER BY date(datetime(a.published_at, '+5 hours', '+30 minutes')) DESC, CASE WHEN TRIM(COALESCE(a.image_url, '')) != '' AND a.image_url NOT LIKE '/src/assets/%' THEN 0 ELSE 1 END, CASE WHEN a.source_url != '' THEN 0 ELSE 1 END, a.published_at DESC LIMIT 24`)
-      .all(...fullParams, ...excludeFeaturedIds) as TranslatableNewsItem[];
+    // Supplement local/city/state homepage results from wire_dispatches when articles table has < 8 items for that exact filter/date
+    if ((ed.edition === 'local' || cityRaw || stateRaw) && featured.length + latest.length < 8) {
+      let wSql = `
+        SELECT id, scope_type, scope_slug, scope_label, beat, title, summary, detailed_body,
+               image_url, image_rights, source_name, source_url, author, language, published_at
+        FROM wire_dispatches
+        WHERE language = 'en'
+      `;
+      const wParams: unknown[] = [];
+      if (cityRaw && cityRaw !== 'all') {
+        wSql += " AND scope_type = 'city' AND scope_slug = ?";
+        wParams.push(cityRaw);
+      } else if (stateRaw && stateRaw !== 'all' && stateRaw !== 'any') {
+        wSql += " AND scope_type = 'state' AND scope_slug = ?";
+        wParams.push(stateRaw);
+      } else {
+        wSql += " AND scope_type IN ('city', 'state')";
+      }
+      if (validDate) {
+        wSql += " AND date(datetime(published_at, '+5 hours', '+30 minutes')) = date(?)";
+        wParams.push(validDate);
+      }
+      wSql += ' ORDER BY published_at DESC LIMIT 20';
+
+      const wRows = db.prepare(wSql).all(...wParams) as Array<Record<string, unknown>>;
+      const seenTitles = new Set([...featured, ...latest].map((x) => String(x.title || '').trim().toLowerCase()));
+      for (const w of wRows) {
+        const mapped = mapWireToNewsItem(w, 'Our Pride · Local Wire');
+        const tLow = String(mapped.title || '').toLowerCase();
+        if (!tLow || seenTitles.has(tLow)) continue;
+        seenTitles.add(tLow);
+        if (featured.length < 4) featured.push(mapped);
+        else latest.push(mapped);
+      }
+    }
 
     let trending = db
       .prepare(`${ARTICLE_SELECT} WHERE ${fullWhere} ORDER BY a.views DESC, a.published_at DESC LIMIT 6`)
@@ -840,9 +1040,32 @@ ${itemsXml}
         .prepare(`${ARTICLE_SELECT} WHERE a.status = 'published'${dateClause}${notFeaturedClause} AND (${whereExtra}) ORDER BY date(datetime(a.published_at, '+5 hours', '+30 minutes')) DESC, CASE WHEN TRIM(COALESCE(a.image_url, '')) != '' AND a.image_url NOT LIKE '/src/assets/%' THEN 0 ELSE 1 END, CASE WHEN a.source_url != '' THEN 0 ELSE 1 END, a.published_at DESC LIMIT ?`)
         .all(...dateParams, ...excludeFeaturedIds, limit) as TranslatableNewsItem[];
 
+    let stateSectionItems = querySection("c.slug = 'state' OR a.state_id IS NOT NULL OR a.city_id IS NOT NULL", 4);
+    if (stateSectionItems.length < 4 && validDate) {
+      const wDateRows = db
+        .prepare(`
+          SELECT id, scope_type, scope_slug, scope_label, beat, title, summary, detailed_body,
+                 image_url, image_rights, source_name, source_url, author, language, published_at
+          FROM wire_dispatches
+          WHERE language = 'en' AND scope_type IN ('city', 'state')
+            AND date(datetime(published_at, '+5 hours', '+30 minutes')) = date(?)
+          ORDER BY published_at DESC LIMIT 6
+        `)
+        .all(validDate) as Array<Record<string, unknown>>;
+      const seenSt = new Set(stateSectionItems.map((x) => String(x.title || '').toLowerCase()));
+      for (const w of wDateRows) {
+        if (stateSectionItems.length >= 4) break;
+        const m = mapWireToNewsItem(w, 'Our Pride · Daily Local');
+        if (!seenSt.has(m.title.toLowerCase())) {
+          seenSt.add(m.title.toLowerCase());
+          stateSectionItems.push(m);
+        }
+      }
+    }
+
     let sections = {
       national: querySection("c.slug IN ('national', 'international')", 4),
-      state: querySection("c.slug = 'state' OR a.state_id IS NOT NULL", 4),
+      state: stateSectionItems,
       business: querySection("c.slug = 'business'", 4),
       sports: querySection("c.slug = 'sports'", 4),
       technology: querySection("c.slug IN ('technology', 'science')", 4),
@@ -959,6 +1182,7 @@ ${itemsXml}
     const targetLang: 'all' | 'en' | 'hi' =
       langRaw === 'hi' || langRaw === 'en' ? langRaw : 'all';
     const date = String(req.query.date || '').trim();
+    const validArtDate = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : '';
     const subtopic = String(req.query.subtopic || '').trim();
     const limit = Math.min(60, Math.max(1, Number(req.query.limit) || 24));
     const offset = Math.max(0, Number(req.query.offset) || 0);
@@ -992,9 +1216,9 @@ ${itemsXml}
       conditions.push('ct.slug = ?');
       params.push(city);
     }
-    if (date) {
+    if (validArtDate) {
       conditions.push("date(datetime(a.published_at, '+5 hours', '+30 minutes')) = date(?)");
-      params.push(date);
+      params.push(validArtDate);
     }
     if (subtopic && subtopic !== 'all') {
       conditions.push('a.subtopic LIKE ?');
@@ -1002,11 +1226,67 @@ ${itemsXml}
     }
 
     const whereSql = conditions.join(' AND ');
-    const rawItems = db
-      .prepare(
-        `${ARTICLE_SELECT} WHERE ${whereSql} ORDER BY date(datetime(a.published_at, '+5 hours', '+30 minutes')) DESC, CASE WHEN a.source_url != '' THEN 0 ELSE 1 END, a.published_at DESC LIMIT ? OFFSET ?`,
-      )
-      .all(...params, limit, offset) as TranslatableNewsItem[];
+    const runArticlesQuery = () =>
+      db
+        .prepare(
+          `${ARTICLE_SELECT} WHERE ${whereSql} ORDER BY date(datetime(a.published_at, '+5 hours', '+30 minutes')) DESC, CASE WHEN a.source_url != '' THEN 0 ELSE 1 END, a.published_at DESC LIMIT ? OFFSET ?`,
+        )
+        .all(...params, limit, offset) as TranslatableNewsItem[];
+
+    let rawItems = runArticlesQuery();
+
+    if (offset === 0 && rawItems.length < 6 && (edition === 'local' || (state && state !== 'all') || (city && city !== 'all'))) {
+      if (city && city !== 'all') {
+        const cityRow = db
+          .prepare('SELECT id, name, slug, state_id, state_name FROM cities WHERE slug = ? LIMIT 1')
+          .get(city) as
+          | { id: string; name: string; slug: string; state_id: string | null; state_name: string }
+          | undefined;
+        if (cityRow) await fetchLiveCityWire(cityRow, false, validArtDate).catch(() => null);
+      } else if (state && state !== 'all' && state !== 'any') {
+        const stateRow = db
+          .prepare('SELECT id, name, slug FROM states WHERE slug = ? LIMIT 1')
+          .get(state) as { id: string; name: string; slug: string } | undefined;
+        if (stateRow) await fetchLiveStateWire(stateRow, validArtDate, false).catch(() => null);
+      } else {
+        await fetchLiveIndiaLocalDailyWire(validArtDate, false).catch(() => null);
+      }
+      rawItems = runArticlesQuery();
+    }
+
+    if (offset === 0 && rawItems.length < 6 && (edition === 'local' || (state && state !== 'all') || (city && city !== 'all'))) {
+      let wSql = `
+        SELECT id, scope_type, scope_slug, scope_label, beat, title, summary, detailed_body,
+               image_url, image_rights, source_name, source_url, author, language, published_at
+        FROM wire_dispatches
+        WHERE language = 'en'
+      `;
+      const wParams: unknown[] = [];
+      if (city && city !== 'all') {
+        wSql += " AND scope_type = 'city' AND scope_slug = ?";
+        wParams.push(city);
+      } else if (state && state !== 'all' && state !== 'any') {
+        wSql += " AND scope_type = 'state' AND scope_slug = ?";
+        wParams.push(state);
+      } else {
+        wSql += " AND scope_type IN ('city', 'state')";
+      }
+      if (validArtDate) {
+        wSql += " AND date(datetime(published_at, '+5 hours', '+30 minutes')) = date(?)";
+        wParams.push(validArtDate);
+      }
+      wSql += ' ORDER BY published_at DESC LIMIT 18';
+      const wRows = db.prepare(wSql).all(...wParams) as Array<Record<string, unknown>>;
+      const seen = new Set(rawItems.map((x) => String(x.title || '').toLowerCase()));
+      for (const w of wRows) {
+        if (rawItems.length >= limit) break;
+        const m = mapWireToNewsItem(w);
+        if (!seen.has(m.title.toLowerCase())) {
+          seen.add(m.title.toLowerCase());
+          rawItems.push(m);
+        }
+      }
+    }
 
     const items =
       targetLang === 'hi' || targetLang === 'en'
@@ -1025,7 +1305,7 @@ ${itemsXml}
       .get(...params) as { total: number };
 
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ articles: items, total: totalRow.total });
+    res.json({ articles: items, total: Math.max(totalRow.total, items.length) });
   });
 
   app.get('/api/articles/:slug', async (req, res) => {
@@ -1324,7 +1604,7 @@ ${itemsXml}
 
     let wireStatus: { fetched: number; inserted: number; cached?: boolean; error?: string } | null = null;
     if (forceRefresh || existingCityCount < 2) {
-      wireStatus = await fetchLiveCityWire(city, forceRefresh);
+      wireStatus = await fetchLiveCityWire(city, forceRefresh, activeDate);
     }
 
     let cityArticles = db
@@ -1339,6 +1619,52 @@ ${itemsXml}
       .all(city.id, activeDate) as TranslatableNewsItem[];
 
     const excludeIds = new Set(cityArticles.map((a) => String(a.id || '')));
+    const cleanCityName = city.name.replace(/\s*\(town\)/i, '').trim().toLowerCase();
+
+    // Fill exact-date cityArticles from wire_dispatches for activeDate if articles has < 6 items for that day
+    if (cityArticles.length < 6) {
+      const dateWireRows = db
+        .prepare(`
+          SELECT id, scope_label, beat, title, summary, detailed_body, image_url, image_rights,
+                 source_name, source_url, author, language, published_at
+          FROM wire_dispatches
+          WHERE scope_type = 'city' AND scope_slug = ? AND language = 'en'
+            AND date(datetime(published_at, '+5 hours', '+30 minutes')) = date(?)
+            AND scope_label NOT LIKE '%Regional Desk%'
+            AND scope_label NOT LIKE '%क्षेत्रीय डेस्क%'
+          ORDER BY CASE WHEN LOWER(title) LIKE ? THEN 0 ELSE 1 END, published_at DESC
+          LIMIT 12
+        `)
+        .all(city.slug, activeDate, `%${cleanCityName}%`) as Array<Record<string, unknown>>;
+
+      const seenExactTitles = new Set(cityArticles.map((x) => String(x.title || '').trim().toLowerCase()));
+      for (const w of dateWireRows) {
+        if (cityArticles.length >= 10) break;
+        const wId = String(w.id || '');
+        const wTitle = String(w.title || '').trim();
+        if (!wTitle || excludeIds.has(wId) || seenExactTitles.has(wTitle.toLowerCase())) continue;
+        excludeIds.add(wId);
+        seenExactTitles.add(wTitle.toLowerCase());
+        cityArticles.push({
+          id: wId,
+          title: wTitle,
+          slug: wId,
+          summary: String(w.summary || wTitle),
+          content: String(w.detailed_body || w.summary || wTitle),
+          image_url: String(w.image_url || ''),
+          image_rights: String(w.image_rights || ''),
+          source_name: String(w.source_name || `${city.name} Wire`),
+          source_url: String(w.source_url || ''),
+          author: String(w.author || w.source_name || 'Local Bureau'),
+          language: String(w.language || 'en'),
+          published_at: String(w.published_at || new Date().toISOString()),
+          city_name: city.name,
+          state_name: city.state_name,
+          category_name: `Our Pride · ${city.name.replace(/\s*\(town\)/i, '')}`,
+          category_slug: 'state',
+        } as unknown as TranslatableNewsItem);
+      }
+    }
 
     const recentCityRaw = db
       .prepare(`
@@ -1355,7 +1681,6 @@ ${itemsXml}
 
     // Supplement with live city wire_dispatches if articles table has < 8 stories for this city
     if (cityArticles.length + recentCityArticles.length < 8) {
-      const cleanCityName = city.name.replace(/\s*\(town\)/i, '').trim().toLowerCase();
       const wireCityRows = db
         .prepare(`
           SELECT id, scope_label, beat, title, summary, detailed_body, image_url, image_rights,
@@ -1449,7 +1774,7 @@ ${itemsXml}
       stateArticles = stateArticles.map((it) => (it.id && byId.get(String(it.id))) || it);
     }
 
-    const availableDates = db
+    const artAvailDates = db
       .prepare(`
         SELECT date(datetime(a.published_at, '+5 hours', '+30 minutes')) as date,
                COUNT(*) as count
@@ -1463,6 +1788,27 @@ ${itemsXml}
         LIMIT 30
       `)
       .all(city.id, city.state_id || '') as Array<{ date: string; count: number }>;
+
+    const wireAvailDates = db
+      .prepare(`
+        SELECT date(datetime(published_at, '+5 hours', '+30 minutes')) as date,
+               COUNT(*) as count
+        FROM wire_dispatches
+        WHERE scope_type = 'city' AND scope_slug = ? AND language = 'en'
+        GROUP BY date
+        HAVING date IS NOT NULL
+        ORDER BY date DESC
+        LIMIT 30
+      `)
+      .all(city.slug) as Array<{ date: string; count: number }>;
+
+    const availMap = new Map<string, number>();
+    for (const r of artAvailDates) availMap.set(r.date, r.count);
+    for (const w of wireAvailDates) availMap.set(w.date, (availMap.get(w.date) || 0) + w.count);
+    const availableDates = Array.from(availMap.entries())
+      .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+      .slice(0, 30)
+      .map(([date, count]) => ({ date, count }));
 
     res.setHeader('Cache-Control', 'no-store');
     res.json({

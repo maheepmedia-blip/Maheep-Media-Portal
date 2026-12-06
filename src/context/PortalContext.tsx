@@ -103,6 +103,35 @@ function writeStoredEditionPref(pref: StoredEditionPref): void {
   }
 }
 
+const RECENT_CITIES_STORAGE_KEY = 'maheep_recent_cities_v1';
+
+function readRecentCities(): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_CITIES_STORAGE_KEY);
+    if (raw) {
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) {
+        return arr.filter((s): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, 12);
+      }
+    }
+  } catch {
+    // Ignore storage failure
+  }
+  return [];
+}
+
+function pushRecentCity(curr: string[], citySlug: string): string[] {
+  const clean = citySlug.trim();
+  if (!clean) return curr;
+  const next = [clean, ...curr.filter((s) => s !== clean)].slice(0, 12);
+  try {
+    localStorage.setItem(RECENT_CITIES_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage failure
+  }
+  return next;
+}
+
 interface PortalContextValue {
   language: LanguageFilter;
   setLanguage: (lang: LanguageFilter) => void;
@@ -111,6 +140,7 @@ interface PortalContextValue {
   fontSize: FontSizeScale;
   setFontSize: (size: FontSizeScale) => void;
   cities: CityItem[];
+  recentLocalCities: string[];
   selectedEdition: NewsEdition;
   selectedDate: string;
   selectedLocalState: string;
@@ -152,6 +182,10 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
 
   const [initialPref] = useState<StoredEditionPref>(() => readStoredEditionPref());
   const [cities, setCities] = useState<CityItem[]>([]);
+  const [recentLocalCities, setRecentLocalCities] = useState<string[]>(() => {
+    const existing = readRecentCities();
+    return initialPref.localCity ? pushRecentCity(existing, initialPref.localCity) : existing;
+  });
   const [selectedEdition, setSelectedEditionState] = useState<NewsEdition>(initialPref.edition);
   const [selectedDate, setSelectedDateState] = useState<string>(initialPref.date);
   const [selectedLocalState, setSelectedLocalStateState] = useState<string>(initialPref.localState);
@@ -241,6 +275,9 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     setSelectedDateState(date);
     setSelectedLocalStateState(nextState);
     setSelectedLocalCityState(nextCity);
+    if (nextCity) {
+      setRecentLocalCities((prev) => pushRecentCity(prev, nextCity));
+    }
     setEditionSetupDone(true);
     writeStoredEditionPref({ edition, date, localState: nextState, localCity: nextCity, done: true });
   };
@@ -282,6 +319,9 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
 
   const setSelectedLocalCity = (citySlug: string) => {
     setSelectedLocalCityState(citySlug);
+    if (citySlug) {
+      setRecentLocalCities((prev) => pushRecentCity(prev, citySlug));
+    }
     setEditionSetupDone(true);
     writeStoredEditionPref({
       edition: selectedEdition,
@@ -309,6 +349,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
     setSelectedEditionState('local');
     setSelectedLocalStateState(nextState);
     setSelectedLocalCityState(citySlug);
+    setRecentLocalCities((prev) => pushRecentCity(prev, citySlug));
     setEditionSetupDone(true);
     writeStoredEditionPref({
       edition: 'local',
@@ -374,6 +415,7 @@ export function PortalProvider({ children }: { children: React.ReactNode }) {
         fontSize,
         setFontSize,
         cities,
+        recentLocalCities,
         selectedEdition,
         selectedDate,
         selectedLocalState,

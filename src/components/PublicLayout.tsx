@@ -264,6 +264,14 @@ export function PublicLayout({ children, breakingNews = [] }: PublicLayoutProps)
                   >
                     Contact &amp; Editorial Desk
                   </Link>
+                  <div className="my-1 border-t border-neutral-100 dark:border-neutral-800" />
+                  <Link
+                    role="menuitem"
+                    to="/admin"
+                    className="block px-4 py-2 font-semibold text-[#00652E] dark:text-[#4ade80] hover:bg-[#EAF5E5] dark:hover:bg-neutral-900"
+                  >
+                    Admin Desk (/admin)
+                  </Link>
                 </div>
               )}
             </div>
@@ -328,6 +336,7 @@ export function PublicLayout({ children, breakingNews = [] }: PublicLayoutProps)
               <Link to="/timelines" onClick={() => setMobileMenuOpen(false)} className="py-2 px-2 rounded hover:bg-[#EAF5E5] dark:hover:bg-neutral-900">Timelines</Link>
               <Link to="/authors" onClick={() => setMobileMenuOpen(false)} className="py-2 px-2 rounded hover:bg-[#EAF5E5] dark:hover:bg-neutral-900">Authors</Link>
               <Link to="/contact" onClick={() => setMobileMenuOpen(false)} className="py-2 px-2 rounded hover:bg-[#EAF5E5] dark:hover:bg-neutral-900">Contact</Link>
+              <Link to="/admin" onClick={() => setMobileMenuOpen(false)} className="py-2 px-2 rounded font-semibold text-[#00652E] dark:text-[#4ade80] hover:bg-[#EAF5E5] dark:hover:bg-neutral-900">Admin Desk</Link>
             </div>
           </div>
         )}
@@ -524,7 +533,7 @@ export function PublicLayout({ children, breakingNews = [] }: PublicLayoutProps)
               <span aria-hidden="true">·</span>
               <a href="/llms.txt" className="hover:text-white hover:underline">llms.txt</a>
               <span aria-hidden="true">·</span>
-              <Link to="/admin" className="hover:text-white hover:underline">Editorial Admin</Link>
+              <Link to="/admin" className="hover:text-white hover:underline">Admin Desk</Link>
             </div>
           </div>
         </div>

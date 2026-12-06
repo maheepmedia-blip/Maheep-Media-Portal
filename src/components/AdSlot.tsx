@@ -1,4 +1,4 @@
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, Megaphone } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { usePortal } from '../context/PortalContext.tsx';
@@ -10,9 +10,46 @@ interface AdSlotProps {
   className?: string;
 }
 
+const SLOT_METADATA: Record<
+  AdPlacement,
+  { label: string; spec: string; summary: string }
+> = {
+  all_slots: {
+    label: 'Portal Sponsor Space',
+    spec: 'Multi-Slot Display',
+    summary: 'Featured sponsor placement across Maheep News Portal & E-Paper editions.',
+  },
+  header_banner: {
+    label: 'Top Leaderboard Ad Space',
+    spec: '970 × 90 px',
+    summary: 'High-visibility front-page & section header display slot for brand campaigns.',
+  },
+  homepage_mid: {
+    label: 'Mid-Page Banner Ad Space',
+    spec: '728 × 90 px',
+    summary: 'Editorial mid-fold banner between top stories and State & Business desks.',
+  },
+  sidebar: {
+    label: 'Right Rail Sponsor Box',
+    spec: '300 × 250 px',
+    summary: 'Dedicated sidebar showcase alongside Most Read & Daily E-Paper.',
+  },
+  article_inline: {
+    label: 'Article Inline Ad Space',
+    spec: '680 × 120 px',
+    summary: 'In-story sponsor placement positioned after full editorial reporting.',
+  },
+  epaper_banner: {
+    label: 'E-Paper Broadsheet Ad Space',
+    spec: 'Broadsheet & A4 PDF',
+    summary: 'Appear inside daily 25-page Digital Broadsheet editions and downloadable PDFs.',
+  },
+};
+
 export function AdSlot({ placement, className = '' }: AdSlotProps) {
   const { language } = usePortal();
   const [ad, setAd] = useState<Advertisement | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const trackedIdRef = useRef<string>('');
 
   useEffect(() => {
@@ -28,6 +65,9 @@ export function AdSlot({ placement, className = '' }: AdSlotProps) {
       })
       .catch(() => {
         if (active) setAd(null);
+      })
+      .finally(() => {
+        if (active) setLoaded(true);
       });
 
     return () => {
@@ -46,7 +86,66 @@ export function AdSlot({ placement, className = '' }: AdSlotProps) {
     }).catch(() => {});
   }, [ad]);
 
-  if (!ad) return null;
+  const isSidebar = placement === 'sidebar';
+  const isWide =
+    placement === 'header_banner' ||
+    placement === 'homepage_mid' ||
+    placement === 'epaper_banner' ||
+    placement === 'all_slots';
+
+  if (!ad) {
+    if (!loaded) return null;
+    const meta = SLOT_METADATA[placement] || SLOT_METADATA.all_slots;
+    const contactHref = `/contact?inquiry=advertising&slot=${encodeURIComponent(placement)}`;
+
+    return (
+      <aside className={`no-print ${className}`} aria-label={`Advertisement Space — ${meta.label}`}>
+        <div
+          className={`border border-dashed border-neutral-300 dark:border-neutral-700 rounded-sm bg-[#FBF9F5] dark:bg-neutral-900/70 ${
+            isSidebar ? 'p-4 space-y-2.5' : 'px-4 py-3 sm:px-5 sm:py-3.5'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2 text-[10px] font-mono-tabular uppercase tracking-[0.1em] text-neutral-500 dark:text-neutral-400">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-[#00652E] dark:text-[#4ade80]">
+              <Megaphone className="w-3 h-3" />
+              Advertisement Space · विज्ञापन स्थान
+            </span>
+            <span>{meta.spec}</span>
+          </div>
+
+          {isSidebar ? (
+            <>
+              <div className="font-editorial text-base font-bold text-neutral-900 dark:text-neutral-100 leading-snug">
+                {meta.label}
+              </div>
+              <p className="text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">{meta.summary}</p>
+              <Link
+                to={contactHref}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline pt-0.5"
+              >
+                Book This Ad Space →
+              </Link>
+            </>
+          ) : (
+            <div className="mt-1.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="min-w-0">
+                <div className="font-editorial text-sm sm:text-base font-bold text-neutral-900 dark:text-neutral-100 leading-snug">
+                  {meta.label} — Maheep News Portal &amp; Daily E-Paper
+                </div>
+                <p className="text-xs text-neutral-600 dark:text-neutral-400 line-clamp-1">{meta.summary}</p>
+              </div>
+              <Link
+                to={contactHref}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-sm border border-[#00652E] text-[#00652E] dark:text-[#4ade80] hover:bg-[#00652E] hover:text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 self-start sm:self-center"
+              >
+                Book Ad Space
+              </Link>
+            </div>
+          )}
+        </div>
+      </aside>
+    );
+  }
 
   const trackClick = () => {
     fetch(`/api/ads/${encodeURIComponent(ad.id)}/track`, {
@@ -56,13 +155,6 @@ export function AdSlot({ placement, className = '' }: AdSlotProps) {
       keepalive: true,
     }).catch(() => {});
   };
-
-  const isSidebar = placement === 'sidebar';
-  const isWide =
-    placement === 'header_banner' ||
-    placement === 'homepage_mid' ||
-    placement === 'epaper_banner' ||
-    placement === 'all_slots';
 
   const cardInner = isSidebar ? (
     <div className="border border-neutral-200 dark:border-neutral-800 rounded-lg overflow-hidden bg-white dark:bg-neutral-900">

@@ -1,15 +1,29 @@
 import { CheckCircle2, Mail, MapPin, Phone } from 'lucide-react';
 import React, { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { EditorialBureauMap } from '../components/IndiaGoogleNewsMap.tsx';
 import { PublicLayout } from '../components/PublicLayout.tsx';
 import { SeoHead } from '../components/SeoHead.tsx';
 
+const VALID_INQUIRY_TYPES = ['general', 'consultation', 'news_tip', 'correction', 'advertising'] as const;
+
 export function ContactPage() {
+  const [searchParams] = useSearchParams();
+  const initialInquiryRaw = searchParams.get('inquiry') || '';
+  const initialInquiry = (VALID_INQUIRY_TYPES as readonly string[]).includes(initialInquiryRaw)
+    ? initialInquiryRaw
+    : 'general';
+  const initialSlot = searchParams.get('slot') || '';
+
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
-  const [inquiryType, setInquiryType] = useState('general');
-  const [subject, setSubject] = useState('');
+  const [inquiryType, setInquiryType] = useState(initialInquiry);
+  const [subject, setSubject] = useState(() =>
+    initialInquiry === 'advertising'
+      ? `Advertisement Space Booking${initialSlot ? ` (${initialSlot.replace(/_/g, ' ')})` : ''}`
+      : '',
+  );
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');

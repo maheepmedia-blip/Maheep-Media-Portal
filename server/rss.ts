@@ -457,6 +457,83 @@ export function matchCityForText(
   return fallback ? { cityId: fallback.cityId, cityName: fallback.cityName, stateId: fallback.stateId } : null;
 }
 
+const HI_STATE_ALIASES: Array<{ stateId: string; terms: string[] }> = [
+  { stateId: 'st-up', terms: ['उत्तर प्रदेश', 'यूपी', 'लखनऊ', 'वाराणसी', 'कानपुर', 'प्रयागराज', 'आगरा', 'मेरठ', 'नोएडा', 'गाजियाबाद', 'गोरखपुर', 'अयोध्या', 'uttar pradesh'] },
+  { stateId: 'st-mh', terms: ['महाराष्ट्र', 'मुंबई', 'पुणे', 'नागपुर', 'नासिक', 'ठाणे', 'औरंगाबाद', 'maharashtra'] },
+  { stateId: 'st-dl', terms: ['नई दिल्ली', 'दिल्ली', 'delhi', 'ncr'] },
+  { stateId: 'st-br', terms: ['बिहार', 'पटना', 'गया', 'भागलपुर', 'मुजफ्फरपुर', 'दरभंगा', 'bihar'] },
+  { stateId: 'st-rj', terms: ['राजस्थान', 'जयपुर', 'जोधपुर', 'उदयपुर', 'कोटा', 'अजमेर', 'बीकानेर', 'rajasthan'] },
+  { stateId: 'st-mp', terms: ['मध्य प्रदेश', 'भोपाल', 'इंदौर', 'जबलपुर', 'ग्वालियर', 'उज्जैन', 'madhya pradesh'] },
+  { stateId: 'st-gj', terms: ['गुजरात', 'अहमदाबाद', 'सूरत', 'वडोदरा', 'राजकोट', 'गांधीनगर', 'gujarat'] },
+  { stateId: 'st-wb', terms: ['पश्चिम बंगाल', 'बंगाल', 'कोलकाता', 'हावड़ा', 'सिलीगुड़ी', 'west bengal'] },
+  { stateId: 'st-ka', terms: ['कर्नाटक', 'बेंगलुरु', 'मैसूर', 'हुबली', 'मंगलुरु', 'karnataka'] },
+  { stateId: 'st-tn', terms: ['तमिलनाडु', 'चेन्नई', 'कोयंबटूर', 'मदुरै', 'tamil nadu'] },
+  { stateId: 'st-tg', terms: ['तेलंगाना', 'हैदराबाद', 'वारंगल', 'telangana'] },
+  { stateId: 'st-ap', terms: ['आंध्र प्रदेश', 'विशाखापत्तनम', 'विजयवाड़ा', 'अमरावती', 'andhra pradesh'] },
+  { stateId: 'st-kl', terms: ['केरल', 'तिरुवनंतपुरम', 'कोच्चि', 'कोझिकोड', 'kerala'] },
+  { stateId: 'st-pb', terms: ['पंजाब', 'चंडीगढ़', 'लुधियाना', 'अमृतसर', 'जालंधर', 'पटियाला', 'punjab'] },
+  { stateId: 'st-hr', terms: ['हरियाणा', 'गुरुग्राम', 'फरीदाबाद', 'रोहतक', 'हिसार', 'करनाल', 'haryana'] },
+  { stateId: 'st-od', terms: ['ओडिशा', 'भुवनेश्वर', 'कटक', 'पुरी', 'राउरकेला', 'odisha'] },
+  { stateId: 'st-jh', terms: ['झारखंड', 'रांची', 'जमशेदपुर', 'धनबाद', 'बोकारो', 'jharkhand'] },
+  { stateId: 'st-cg', terms: ['छत्तीसगढ़', 'रायपुर', 'बिलासपुर', 'भिलाई', 'chhattisgarh'] },
+  { stateId: 'st-uk', terms: ['उत्तराखंड', 'देहरादून', 'हरिद्वार', 'नैनीताल', 'ऋषिकेश', 'uttarakhand'] },
+  { stateId: 'st-hp', terms: ['हिमाचल प्रदेश', 'शिमला', 'धर्मशाला', 'मनाली', 'himachal pradesh'] },
+  { stateId: 'st-as', terms: ['असम', 'गुवाहाटी', 'डिब्रूगढ़', 'सिलचर', 'assam'] },
+  { stateId: 'st-jk', terms: ['जम्मू कश्मीर', 'जम्मू-कश्मीर', 'श्रीनगर', 'जम्मू', 'jammu and kashmir', 'kashmir'] },
+  { stateId: 'st-la', terms: ['लद्दाख', 'लेह', 'करगिल', 'ladakh'] },
+  { stateId: 'st-ga', terms: ['गोवा', 'पणजी', 'goa'] },
+  { stateId: 'st-ch', terms: ['चंडीगढ़', 'chandigarh'] },
+  { stateId: 'st-tr', terms: ['त्रिपुरा', 'अगरतला', 'tripura'] },
+  { stateId: 'st-mn', terms: ['मणिपुर', 'इंफाल', 'manipur'] },
+  { stateId: 'st-ml', terms: ['मेघालय', 'शिलांग', 'meghalaya'] },
+  { stateId: 'st-nl', terms: ['नागालैंड', 'कोहिमा', 'दीमापुर', 'nagaland'] },
+  { stateId: 'st-ar', terms: ['अरुणाचल प्रदेश', 'ईटानगर', 'arunachal pradesh'] },
+  { stateId: 'st-mz', terms: ['मिजोरम', 'आइजोल', 'mizoram'] },
+  { stateId: 'st-sk', terms: ['सिक्किम', 'गंगटोक', 'sikkim'] },
+  { stateId: 'st-py', terms: ['पुडुचेरी', 'पांडिचेरी', 'puducherry'] },
+];
+
+const HI_CITY_KEYWORDS: Array<{ cityId: string; stateId: string; terms: string[] }> = [
+  { cityId: 'city-mumbai', stateId: 'st-mh', terms: ['मुंबई'] },
+  { cityId: 'city-delhi', stateId: 'st-dl', terms: ['नई दिल्ली', 'दिल्ली'] },
+  { cityId: 'city-bengaluru', stateId: 'st-ka', terms: ['बेंगलुरु', 'बंगलुरु'] },
+  { cityId: 'city-hyderabad', stateId: 'st-tg', terms: ['हैदराबाद'] },
+  { cityId: 'city-chennai', stateId: 'st-tn', terms: ['चेन्नई'] },
+  { cityId: 'city-kolkata', stateId: 'st-wb', terms: ['कोलकाता'] },
+  { cityId: 'city-pune', stateId: 'st-mh', terms: ['पुणे'] },
+  { cityId: 'city-ahmedabad', stateId: 'st-gj', terms: ['अहमदाबाद'] },
+  { cityId: 'city-jaipur', stateId: 'st-rj', terms: ['जयपुर'] },
+  { cityId: 'city-lucknow', stateId: 'st-up', terms: ['लखनऊ'] },
+  { cityId: 'city-kanpur', stateId: 'st-up', terms: ['कानपुर'] },
+  { cityId: 'city-nagpur', stateId: 'st-mh', terms: ['नागपुर'] },
+  { cityId: 'city-indore', stateId: 'st-mp', terms: ['इंदौर'] },
+  { cityId: 'city-bhopal', stateId: 'st-mp', terms: ['भोपाल'] },
+  { cityId: 'city-patna', stateId: 'st-br', terms: ['पटना'] },
+  { cityId: 'city-varanasi', stateId: 'st-up', terms: ['वाराणसी', 'काशी'] },
+  { cityId: 'city-prayagraj', stateId: 'st-up', terms: ['प्रयागराज', 'इलाहाबाद'] },
+  { cityId: 'city-agra', stateId: 'st-up', terms: ['आगरा'] },
+  { cityId: 'city-meerut', stateId: 'st-up', terms: ['मेरठ'] },
+  { cityId: 'city-ghaziabad', stateId: 'st-up', terms: ['गाजियाबाद'] },
+  { cityId: 'city-noida', stateId: 'st-up', terms: ['नोएडा'] },
+  { cityId: 'city-surat', stateId: 'st-gj', terms: ['सूरत'] },
+  { cityId: 'city-vadodara', stateId: 'st-gj', terms: ['वडोदरा'] },
+  { cityId: 'city-ranchi', stateId: 'st-jh', terms: ['रांची'] },
+  { cityId: 'city-raipur', stateId: 'st-cg', terms: ['रायपुर'] },
+  { cityId: 'city-bhubaneswar', stateId: 'st-od', terms: ['भुवनेश्वर'] },
+  { cityId: 'city-guwahati', stateId: 'st-as', terms: ['गुवाहाटी'] },
+  { cityId: 'city-chandigarh', stateId: 'st-ch', terms: ['चंडीगढ़'] },
+  { cityId: 'city-dehradun', stateId: 'st-uk', terms: ['देहरादून'] },
+  { cityId: 'city-srinagar', stateId: 'st-jk', terms: ['श्रीनगर'] },
+  { cityId: 'city-jammu', stateId: 'st-jk', terms: ['जम्मू'] },
+  { cityId: 'city-shimla', stateId: 'st-hp', terms: ['शिमला'] },
+  { cityId: 'city-amritsar', stateId: 'st-pb', terms: ['अमृतसर'] },
+  { cityId: 'city-ludhiana', stateId: 'st-pb', terms: ['लुधियाना'] },
+  { cityId: 'city-gurugram', stateId: 'st-hr', terms: ['गुरुग्राम', 'गुड़गांव'] },
+  { cityId: 'city-faridabad', stateId: 'st-hr', terms: ['फरीदाबाद'] },
+  { cityId: 'city-kochi', stateId: 'st-kl', terms: ['कोच्चि'] },
+  { cityId: 'city-thiruvananthapuram', stateId: 'st-kl', terms: ['तिरुवनंतपुरम'] },
+];
+
 export function autoClassify(
   text: string,
   fallbackCategoryId: string | null,
@@ -471,11 +548,29 @@ export function autoClassify(
       break;
     }
   }
+  if (!matchedStateId) {
+    for (const hiSt of HI_STATE_ALIASES) {
+      if (hiSt.terms.some((t) => lower.includes(t))) {
+        matchedStateId = hiSt.stateId;
+        break;
+      }
+    }
+  }
 
   const cityMatch = matchCityForText(text, matchedStateId);
-  const matchedCityId = cityMatch?.cityId || null;
+  let matchedCityId = cityMatch?.cityId || null;
   if (!matchedStateId && cityMatch?.stateId) {
     matchedStateId = cityMatch.stateId;
+  }
+
+  if (!matchedCityId) {
+    for (const hiCt of HI_CITY_KEYWORDS) {
+      if (hiCt.terms.some((t) => text.includes(t))) {
+        matchedCityId = hiCt.cityId;
+        if (!matchedStateId) matchedStateId = hiCt.stateId;
+        break;
+      }
+    }
   }
 
   // Dedicated topic feeds (Business, Sports, Technology, Science, etc.) keep their assigned desk category
@@ -491,7 +586,7 @@ export function autoClassify(
     ['cat-education', ['exam', 'neet', 'jee', 'university', 'school', 'nep', 'cbse', 'scholarship', 'शिक्षा', 'परीक्षा', 'विश्वविद्यालय']],
     ['cat-entertainment', ['cinema', 'film', 'bollywood', 'music', 'festival', 'actor', 'सिनेमा', 'फिल्म', 'मनोरंजन']],
     ['cat-international', ['un ', 'usa', 'china', 'russia', 'europe', 'summit', 'diplomacy', 'global', 'विदेश', 'अंतर्राष्ट्रीय', 'शिखर सम्मेलन']],
-    ['cat-state', ['chief minister', 'assembly', 'panchayat', 'municipal', 'मुख्यमंत्री', 'विधानसभा', 'राज्य']],
+    ['cat-state', ['chief minister', 'assembly', 'panchayat', 'municipal', 'civic', 'metro', 'collector', 'मुख्यमंत्री', 'विधानसभा', 'राज्य', 'नगर निगम']],
   ];
 
   for (const [catId, keywords] of rules) {
@@ -850,13 +945,33 @@ export async function runAllEnabledRssSources() {
 }
 
 const cityWireCooldown = new Map<string, number>();
+const stateWireCooldown = new Map<string, number>();
+const dailyLocalWireCooldown = new Map<string, number>();
 const CITY_WIRE_COOLDOWN_MS = 15 * 60_000;
+
+function shiftDateYmd(dateStr: string, offsetDays: number): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + offsetDays));
+  return dt.toISOString().slice(0, 10);
+}
+
+function getTodayIstString(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+}
 
 export async function fetchLiveCityWire(
   city: { id: string; name: string; slug: string; state_id: string | null; state_name: string },
   force = false,
+  targetDate = '',
 ): Promise<{ fetched: number; inserted: number; cached?: boolean; error?: string }> {
-  const lastRun = cityWireCooldown.get(city.id) || 0;
+  const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(targetDate || '') ? targetDate : '';
+  const cooldownKey = `${city.id}:${cleanDate || 'latest'}`;
+  const lastRun = cityWireCooldown.get(cooldownKey) || 0;
   const now = Date.now();
   if (!force && now - lastRun < CITY_WIRE_COOLDOWN_MS) {
     return { fetched: 0, inserted: 0, cached: true };
@@ -864,21 +979,24 @@ export async function fetchLiveCityWire(
   if (force && now - lastRun < 8_000) {
     return { fetched: 0, inserted: 0, cached: true };
   }
-  cityWireCooldown.set(city.id, now);
+  cityWireCooldown.set(cooldownKey, now);
 
   const cleanName = city.name.replace(/\s*\(town\)/i, '').trim();
-  const primaryQuery = `"${cleanName}" ${city.state_name} news`;
+  const dateClause = cleanDate
+    ? ` after:${shiftDateYmd(cleanDate, -1)} before:${shiftDateYmd(cleanDate, 2)}`
+    : '';
+  const primaryQuery = `"${cleanName}" "${city.state_name}" news${dateClause}`;
   const primaryUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(primaryQuery)}&hl=en-IN&gl=IN&ceid=IN:en`;
 
   try {
-    let items = await fetchAndParseFeed(primaryUrl, `${cleanName} Local Wire`);
+    let items = await fetchAndParseFeed(primaryUrl, `${cleanName} Local Wire`, 24);
     if (items.length === 0) {
-      const fallbackUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(`${cleanName} India news`)}&hl=en-IN&gl=IN&ceid=IN:en`;
-      items = await fetchAndParseFeed(fallbackUrl, `${cleanName} Local Wire`);
+      const fallbackUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(`"${cleanName}" India news${dateClause}`)}&hl=en-IN&gl=IN&ceid=IN:en`;
+      items = await fetchAndParseFeed(fallbackUrl, `${cleanName} Local Wire`, 24);
     }
 
     const recentTitles = (
-      db.prepare('SELECT title FROM articles ORDER BY created_at DESC LIMIT 120').all() as Array<{ title: string }>
+      db.prepare('SELECT title FROM articles ORDER BY created_at DESC LIMIT 160').all() as Array<{ title: string }>
     ).map((r) => r.title);
 
     const insertStmt = db.prepare(`
@@ -889,10 +1007,18 @@ export async function fetchLiveCityWire(
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en', 'cat-state', ?, ?, ?, 'published', 0, 0, 0, 0, '{}', ?)
     `);
 
-    let cityPhotoFallback: { imageUrl: string; imageRights: string } | null | undefined;
+    const upsertWireStmt = db.prepare(`
+      INSERT INTO wire_dispatches (
+        id, scope_type, scope_slug, scope_label, beat, title, summary, detailed_body,
+        image_url, image_rights, source_name, source_url, author, language, published_at, fetched_at
+      ) VALUES (?, 'city', ?, ?, 'top', ?, ?, ?, ?, ?, ?, ?, ?, 'en', ?, datetime('now'))
+      ON CONFLICT(scope_type, scope_slug, source_url) DO NOTHING
+    `);
 
+    let cityPhotoFallback: { imageUrl: string; imageRights: string } | null | undefined;
     let inserted = 0;
-    for (const item of items.slice(0, 10)) {
+
+    for (const item of items.slice(0, 14)) {
       if (!item.title || item.title.length < 8) continue;
 
       const existingUrl = db
@@ -910,7 +1036,7 @@ export async function fetchLiveCityWire(
         continue;
       }
 
-      if (recentTitles.some((t) => titleSimilarity(t, item.title) >= 0.72)) {
+      if (recentTitles.some((t) => titleSimilarity(t, item.title) >= 0.78)) {
         continue;
       }
 
@@ -937,7 +1063,7 @@ export async function fetchLiveCityWire(
       const contentBody =
         item.fullContent.length > item.summary.length + 30
           ? `${item.fullContent}\n\nOur Pride City Dispatch (${cleanName}, ${city.state_name}) · Source: ${item.sourceName}.`
-          : `${item.summary}\n\nOur Pride City Dispatch (${cleanName}, ${city.state_name}) · Source: ${item.sourceName}. Read the full report via the publisher attribution link below.`;
+          : `${item.summary}\n\nOur Pride City Dispatch (${cleanName}, ${city.state_name}) · Source: ${item.sourceName}.`;
 
       insertStmt.run(
         articleId,
@@ -955,6 +1081,23 @@ export async function fetchLiveCityWire(
         `Our Pride · ${cleanName}`,
         item.publishedAt,
       );
+
+      const wireId = `wd-${crypto.createHash('sha1').update(`city|${city.slug}|en|${item.link}`).digest('hex').slice(0, 14)}`;
+      upsertWireStmt.run(
+        wireId,
+        city.slug,
+        `${cleanName} · Top & Civic`,
+        item.title,
+        item.summary,
+        contentBody,
+        resolvedImg,
+        resolvedRights,
+        item.sourceName,
+        item.link,
+        item.sourceName,
+        item.publishedAt,
+      );
+
       recentTitles.unshift(item.title);
       inserted++;
     }
@@ -967,6 +1110,286 @@ export async function fetchLiveCityWire(
       error: err instanceof Error ? err.message : 'Unable to reach city RSS wire',
     };
   }
+}
+
+export async function fetchLiveStateWire(
+  state: { id: string; name: string; slug: string },
+  targetDate = '',
+  force = false,
+): Promise<{ fetched: number; inserted: number; cached?: boolean; error?: string }> {
+  const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(targetDate || '') ? targetDate : '';
+  const cooldownKey = `${state.id}:${cleanDate || 'latest'}`;
+  const lastRun = stateWireCooldown.get(cooldownKey) || 0;
+  const now = Date.now();
+  if (!force && now - lastRun < CITY_WIRE_COOLDOWN_MS) {
+    return { fetched: 0, inserted: 0, cached: true };
+  }
+  stateWireCooldown.set(cooldownKey, now);
+
+  const dateClause = cleanDate
+    ? ` after:${shiftDateYmd(cleanDate, -1)} before:${shiftDateYmd(cleanDate, 2)}`
+    : '';
+  const query = `"${state.name}" India news${dateClause}`;
+  const feedUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=en-IN&gl=IN&ceid=IN:en`;
+
+  try {
+    const items = await fetchAndParseFeed(feedUrl, `${state.name} Desk`, 28);
+    const recentTitles = (
+      db.prepare('SELECT title FROM articles ORDER BY created_at DESC LIMIT 200').all() as Array<{ title: string }>
+    ).map((r) => r.title);
+
+    const insertStmt = db.prepare(`
+      INSERT INTO articles (
+        id, title, slug, summary, content, image_url, image_rights, source_name, source_url,
+        author, language, category_id, state_id, city_id, subtopic, status, featured, breaking,
+        breaking_candidate, ai_assisted, ai_audit_json, published_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en', 'cat-state', ?, ?, ?, 'published', 0, 0, 0, 0, '{}', ?)
+    `);
+
+    let statePhotoFallback: { imageUrl: string; imageRights: string } | null | undefined;
+    let inserted = 0;
+
+    for (const item of items.slice(0, 16)) {
+      if (!item.title || item.title.length < 8) continue;
+
+      const existingUrl = db
+        .prepare('SELECT id, state_id, city_id FROM articles WHERE source_url = ?')
+        .get(item.link) as { id: string; state_id: string | null; city_id: string | null } | undefined;
+
+      const cityMatch = matchCityForText(`${item.title} ${item.summary}`, state.id);
+      if (existingUrl) {
+        if (!existingUrl.state_id) {
+          db.prepare('UPDATE articles SET state_id = ?, city_id = COALESCE(city_id, ?) WHERE id = ?').run(
+            state.id,
+            cityMatch?.cityId || null,
+            existingUrl.id,
+          );
+        }
+        continue;
+      }
+
+      if (recentTitles.some((t) => titleSimilarity(t, item.title) >= 0.78)) continue;
+
+      let resolvedImg = item.imageUrl;
+      let resolvedRights = item.imageRights;
+      if (!resolvedImg && !item.link.includes('news.google.com')) {
+        const og = await fetchPublisherOgImage(item.link, item.sourceName);
+        resolvedImg = og.imageUrl;
+        resolvedRights = og.imageRights;
+      }
+      if (!resolvedImg) {
+        if (statePhotoFallback === undefined) {
+          statePhotoFallback = await resolveRealCommonsPhoto(`${state.name} India landmark`, state.name);
+        }
+        if (statePhotoFallback) {
+          resolvedImg = statePhotoFallback.imageUrl;
+          resolvedRights = statePhotoFallback.imageRights;
+        }
+      }
+
+      const contentBody =
+        item.fullContent.length > item.summary.length + 30
+          ? `${item.fullContent}\n\nOur Pride Regional Dispatch (${state.name}) · Source: ${item.sourceName}.`
+          : `${item.summary}\n\nOur Pride Regional Dispatch (${state.name}) · Source: ${item.sourceName}.`;
+
+      insertStmt.run(
+        `art-${crypto.randomUUID().slice(0, 10)}`,
+        item.title,
+        createSlug(`${state.slug}-${item.title}`),
+        item.summary,
+        contentBody,
+        resolvedImg,
+        resolvedRights,
+        item.sourceName,
+        item.link,
+        item.sourceName,
+        state.id,
+        cityMatch?.cityId || null,
+        `Our Pride · ${cityMatch?.cityName || state.name}`,
+        item.publishedAt,
+      );
+      recentTitles.unshift(item.title);
+      inserted++;
+    }
+    return { fetched: items.length, inserted };
+  } catch (err) {
+    return {
+      fetched: 0,
+      inserted: 0,
+      error: err instanceof Error ? err.message : 'Unable to fetch state wire',
+    };
+  }
+}
+
+export async function fetchLiveIndiaLocalDailyWire(
+  targetDate = '',
+  force = false,
+): Promise<{ fetched: number; inserted: number; cached?: boolean }> {
+  const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(targetDate || '') ? targetDate : getTodayIstString();
+  const lastRun = dailyLocalWireCooldown.get(cleanDate) || 0;
+  const now = Date.now();
+  if (!force && now - lastRun < CITY_WIRE_COOLDOWN_MS) {
+    return { fetched: 0, inserted: 0, cached: true };
+  }
+  dailyLocalWireCooldown.set(cleanDate, now);
+
+  const dateClause = ` after:${shiftDateYmd(cleanDate, -1)} before:${shiftDateYmd(cleanDate, 2)}`;
+  const regionalClusters = [
+    { name: 'North India Local', query: `("Uttar Pradesh" OR "Bihar" OR "Delhi" OR "Rajasthan" OR "Lucknow" OR "Patna" OR "Jaipur") civic district news${dateClause}` },
+    { name: 'West & Central Local', query: `("Maharashtra" OR "Gujarat" OR "Madhya Pradesh" OR "Mumbai" OR "Pune" OR "Indore" OR "Ahmedabad") city news${dateClause}` },
+    { name: 'South India Local', query: `("Tamil Nadu" OR "Karnataka" OR "Kerala" OR "Telangana" OR "Bengaluru" OR "Chennai" OR "Hyderabad") civic news${dateClause}` },
+    { name: 'East & Northeast Local', query: `("West Bengal" OR "Odisha" OR "Assam" OR "Jharkhand" OR "Kolkata" OR "Bhubaneswar" OR "Guwahati") local news${dateClause}` },
+  ];
+
+  const feedSettled = await Promise.allSettled(
+    regionalClusters.map((rc) =>
+      fetchAndParseFeed(
+        `https://news.google.com/rss/search?q=${encodeURIComponent(rc.query)}&hl=en-IN&gl=IN&ceid=IN:en`,
+        rc.name,
+        15,
+      ),
+    ),
+  );
+
+  const recentTitles = (
+    db.prepare('SELECT title FROM articles ORDER BY created_at DESC LIMIT 200').all() as Array<{ title: string }>
+  ).map((r) => r.title);
+
+  const insertStmt = db.prepare(`
+    INSERT INTO articles (
+      id, title, slug, summary, content, image_url, image_rights, source_name, source_url,
+      author, language, category_id, state_id, city_id, subtopic, status, featured, breaking,
+      breaking_candidate, ai_assisted, ai_audit_json, published_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'en', 'cat-state', ?, ?, ?, 'published', 0, 0, 0, 0, '{}', ?)
+  `);
+
+  let fetched = 0;
+  let inserted = 0;
+
+  for (const res of feedSettled) {
+    if (res.status !== 'fulfilled') continue;
+    fetched += res.value.length;
+    for (const item of res.value) {
+      if (!item.title || item.title.length < 8 || !item.link) continue;
+      const existing = db.prepare('SELECT id FROM articles WHERE source_url = ?').get(item.link);
+      if (existing) continue;
+      if (recentTitles.some((t) => titleSimilarity(t, item.title) >= 0.78)) continue;
+
+      const classified = autoClassify(`${item.title} ${item.summary}`, 'cat-state');
+      if (!classified.stateId && !classified.cityId) continue;
+
+      let resolvedImg = item.imageUrl;
+      let resolvedRights = item.imageRights;
+      if (!resolvedImg && !item.link.includes('news.google.com')) {
+        const og = await fetchPublisherOgImage(item.link, item.sourceName);
+        resolvedImg = og.imageUrl;
+        resolvedRights = og.imageRights;
+      }
+
+      const contentBody =
+        item.fullContent.length > item.summary.length + 30
+          ? `${item.fullContent}\n\nOur Pride Daily Local Report · Source: ${item.sourceName}.`
+          : `${item.summary}\n\nOur Pride Daily Local Report · Source: ${item.sourceName}.`;
+
+      insertStmt.run(
+        `art-${crypto.randomUUID().slice(0, 10)}`,
+        item.title,
+        createSlug(item.title),
+        item.summary,
+        contentBody,
+        resolvedImg,
+        resolvedRights,
+        item.sourceName,
+        item.link,
+        item.sourceName,
+        classified.stateId,
+        classified.cityId,
+        'Our Pride · Daily Local Desk',
+        item.publishedAt,
+      );
+      recentTitles.unshift(item.title);
+      inserted++;
+    }
+  }
+
+  return { fetched, inserted };
+}
+
+export async function runDailyLocalNewsCollection(): Promise<{
+  statesSynced: number;
+  citiesSynced: number;
+  insertedArticles: number;
+}> {
+  const todayIst = getTodayIstString();
+  const yesterdayIst = shiftDateYmd(todayIst, -1);
+
+  const states = db
+    .prepare('SELECT id, name, slug FROM states ORDER BY type ASC, name ASC')
+    .all() as Array<{ id: string; name: string; slug: string }>;
+  const topCities = db
+    .prepare('SELECT id, name, slug, state_id, state_name FROM cities ORDER BY census_2011 DESC LIMIT 60')
+    .all() as Array<{ id: string; name: string; slug: string; state_id: string | null; state_name: string }>;
+
+  const stateCursor = Number(getSetting('local_state_sync_cursor', '0')) || 0;
+  const cityCursor = Number(getSetting('local_city_sync_cursor', '0')) || 0;
+
+  const stateBatch: typeof states = [];
+  const stateBatchSize = Math.min(8, states.length);
+  for (let i = 0; i < stateBatchSize; i++) {
+    stateBatch.push(states[(stateCursor + i) % states.length]);
+  }
+  setSetting('local_state_sync_cursor', String((stateCursor + stateBatchSize) % Math.max(1, states.length)));
+
+  const cityBatch: typeof topCities = [];
+  const cityBatchSize = Math.min(10, topCities.length);
+  for (let i = 0; i < cityBatchSize; i++) {
+    cityBatch.push(topCities[(cityCursor + i) % topCities.length]);
+  }
+  setSetting('local_city_sync_cursor', String((cityCursor + cityBatchSize) % Math.max(1, topCities.length)));
+
+  let insertedArticles = 0;
+
+  // Ensure both Today and Yesterday IST have broad India-wide regional local coverage
+  const dailyIndiaRes = await Promise.all([
+    fetchLiveIndiaLocalDailyWire(todayIst, false),
+    fetchLiveIndiaLocalDailyWire(yesterdayIst, false),
+  ]);
+  insertedArticles += dailyIndiaRes[0].inserted + dailyIndiaRes[1].inserted;
+
+  // Sync rotating batch of States & UTs
+  const stateResults = await Promise.allSettled(
+    stateBatch.map((st) => fetchLiveStateWire(st, todayIst, false)),
+  );
+  for (const r of stateResults) {
+    if (r.status === 'fulfilled') insertedArticles += r.value.inserted;
+  }
+
+  // Sync rotating batch of top Indian cities
+  const cityResults = await Promise.allSettled(
+    cityBatch.map((ct) => fetchLiveCityWire(ct, false, todayIst)),
+  );
+  for (const r of cityResults) {
+    if (r.status === 'fulfilled') insertedArticles += r.value.inserted;
+  }
+
+  // Ensure recent daily broadsheet editions reflect fresh local news
+  if (insertedArticles > 0) {
+    demoteSeedArticlesIfLiveNewsExists();
+    for (const d of [todayIst, yesterdayIst]) {
+      try {
+        generateEditionForDate(d);
+      } catch {
+        // Ignore if edition lacks threshold
+      }
+    }
+  }
+
+  setSetting('local_daily_last_run_at', new Date().toISOString());
+  return {
+    statesSynced: stateBatch.length,
+    citiesSynced: cityBatch.length,
+    insertedArticles,
+  };
 }
 
 export async function backfillArticleRealPhotos(): Promise<{ updated: number; skipped: number }> {

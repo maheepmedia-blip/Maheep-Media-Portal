@@ -134,7 +134,15 @@ const HI_CITY_NAMES: Record<string, string> = {
 
 const SYNC_TTL_MS = 25 * 60_000;
 const TARGET_MAX_DISPATCHES = 375;
+const MAX_STORED_PER_SCOPE = 650;
 const inflightSyncs = new Map<string, Promise<{ fetched: number; total: number }>>();
+const dateWindowSyncCooldown = new Map<string, number>();
+
+function shiftDateYmd(dateStr: string, offsetDays: number): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + offsetDays));
+  return dt.toISOString().slice(0, 10);
+}
 
 export const CITY_SLUG_ALIASES: Record<string, string> = {
   mysuru: 'mysore',
@@ -583,7 +591,7 @@ export async function syncScope300Wire(
           );
         });
 
-        // Keep newest 450 cached dispatches per (scope, language)
+        // Keep newest 650 cached dispatches per (scope, language) so daily archives stay rich
         db.prepare(`
           DELETE FROM wire_dispatches
           WHERE scope_type = ? AND scope_slug = ? AND language = ?
@@ -591,7 +599,7 @@ export async function syncScope300Wire(
               SELECT id FROM wire_dispatches
               WHERE scope_type = ? AND scope_slug = ? AND language = ?
               ORDER BY published_at DESC
-              LIMIT 450
+              LIMIT ${MAX_STORED_PER_SCOPE}
             )
         `).run(meta.scopeType, meta.scopeSlug, targetLang, meta.scopeType, meta.scopeSlug, targetLang);
 
@@ -621,6 +629,150 @@ export async function syncScope300Wire(
 
   inflightSyncs.set(scopeKey, jobPromise);
   return jobPromise;
+}
+
+export async function syncScopeDateWindowWire(
+  meta: ResolvedScopeMeta,
+  targetDate: string,
+  targetLang: 'en' | 'hi' = 'en',
+): Promise<{ fetched: number }> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) return { fetched: 0 };
+
+  const cooldownKey = `${meta.scopeType}:${meta.scopeSlug}:${targetLang}:${targetDate}`;
+  const lastRun = dateWindowSyncCooldown.get(cooldownKey) || 0;
+  if (Date.now() - lastRun < 12 * 60_000) {
+    return { fetched: 0 };
+  }
+  dateWindowSyncCooldown.set(cooldownKey, Date.now());
+
+  const dateWindow = `after:${shiftDateYmd(targetDate, -1)} before:${shiftDateYmd(targetDate, 2)}`;
+  const qName = `"${meta.label}"`;
+  const queries: Array<{ beat: string; label: string; query: string }> = [];
+
+  if (meta.scopeType === 'city') {
+    const st = meta.stateName || 'India';
+    queries.push(
+      { beat: 'top', label: `${meta.label} · ${targetDate}`, query: `${qName} "${st}" news ${dateWindow}` },
+      { beat: 'governance', label: `${meta.label} · Civic & Local`, query: `${qName} "${st}" (civic OR municipal OR police OR traffic OR development OR school) ${dateWindow}` },
+      { beat: 'regional', label: `${st} Regional Desk`, query: `"${st}" district news ${dateWindow}` },
+    );
+  } else if (meta.scopeType === 'state') {
+    queries.push(
+      { beat: 'top', label: `${meta.label} · ${targetDate}`, query: `${qName} India news ${dateWindow}` },
+      { beat: 'governance', label: `${meta.label} · State & Districts`, query: `${qName} district city news ${dateWindow}` },
+    );
+  } else {
+    queries.push(
+      { beat: 'top', label: `${meta.label} · ${targetDate}`, query: `${qName} news ${dateWindow}` },
+      { beat: 'economy', label: `${meta.label} · Economy & Policy`, query: `${qName} economy government policy ${dateWindow}` },
+    );
+  }
+
+  const settled = await Promise.allSettled(
+    queries.map(async (q) => ({
+      spec: q,
+      items: await fetchAndParseFeed(makeGoogleNewsSearchUrl(q.query, meta.gl, meta.ceid, targetLang), `${meta.label} Wire`, 45),
+    })),
+  );
+
+  const seenUrls = new Set<string>();
+  const seenTitles: string[] = [];
+  const candidates: Array<{
+    beat: string;
+    scopeLabel: string;
+    title: string;
+    summary: string;
+    detailedBody: string;
+    imageUrl: string;
+    imageRights: string;
+    sourceName: string;
+    sourceUrl: string;
+    publishedAt: string;
+  }> = [];
+
+  for (const res of settled) {
+    if (res.status !== 'fulfilled') continue;
+    const { spec, items } = res.value;
+    for (const item of items) {
+      if (!item.title || item.title.length < 8 || !item.link) continue;
+      if (seenUrls.has(item.link)) continue;
+      const normTitle = item.title.toLowerCase();
+      if (seenTitles.some((t) => t === normTitle || titleSimilarity(t, normTitle) >= 0.8)) continue;
+      seenUrls.add(item.link);
+      seenTitles.push(normTitle);
+      candidates.push({
+        beat: spec.beat,
+        scopeLabel: spec.label,
+        title: item.title,
+        summary: item.summary || item.title,
+        detailedBody:
+          item.fullContent.length > (item.summary || '').length + 40
+            ? item.fullContent
+            : buildDetailedFallbackBody({
+                title: item.title,
+                summary: item.summary,
+                scopeLabel: meta.label,
+                beatLabel: spec.label,
+                sourceName: item.sourceName,
+                targetLang,
+              }),
+        imageUrl: item.imageUrl || '',
+        imageRights: item.imageRights || '',
+        sourceName: item.sourceName,
+        sourceUrl: item.link,
+        publishedAt: item.publishedAt,
+      });
+    }
+  }
+
+  if (candidates.length === 0) return { fetched: 0 };
+
+  let fallbackPhoto: { imageUrl: string; imageRights: string } | null = null;
+  if (candidates.some((c) => !c.imageUrl)) {
+    fallbackPhoto =
+      (await resolveRealCommonsPhoto(meta.commonsQuery, meta.commonsKeyword)) ||
+      (meta.stateName ? await resolveRealCommonsPhoto(`${meta.stateName} India`, meta.stateName) : null);
+  }
+
+  const upsertStmt = db.prepare(`
+    INSERT INTO wire_dispatches (
+      id, scope_type, scope_slug, scope_label, beat, title, summary, detailed_body,
+      image_url, image_rights, source_name, source_url, author, language, published_at, fetched_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+    ON CONFLICT(scope_type, scope_slug, source_url) DO NOTHING
+  `);
+
+  const saveTx = db.transaction(() => {
+    candidates.forEach((c, idx) => {
+      const img = c.imageUrl || (idx < 12 && fallbackPhoto ? fallbackPhoto.imageUrl : '');
+      const rights = c.imageUrl ? c.imageRights : idx < 12 && fallbackPhoto ? fallbackPhoto.imageRights : '';
+      const id = `wd-${crypto
+        .createHash('sha1')
+        .update(`${meta.scopeType}|${meta.scopeSlug}|${targetLang}|${c.sourceUrl}`)
+        .digest('hex')
+        .slice(0, 14)}`;
+      upsertStmt.run(
+        id,
+        meta.scopeType,
+        meta.scopeSlug,
+        c.scopeLabel,
+        c.beat,
+        c.title,
+        c.summary,
+        c.detailedBody,
+        img,
+        rights,
+        c.sourceName,
+        c.sourceUrl,
+        c.sourceName,
+        targetLang,
+        c.publishedAt,
+      );
+    });
+  });
+  saveTx();
+
+  return { fetched: candidates.length };
 }
 
 function normalizeHeadlineKey(title: string): string {
@@ -690,8 +842,10 @@ const BEAT_TITLE_MAP: Record<string, { en: string; hi: string }> = {
 async function assembleCanonicalScopePool(
   meta: ResolvedScopeMeta,
   forceRefresh = false,
+  targetDate = '',
 ) {
   const syncLang: 'en' | 'hi' = 'en';
+  const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(targetDate || '') ? targetDate : '';
 
   const currentCached = (
     db
@@ -702,6 +856,20 @@ async function assembleCanonicalScopePool(
   let syncResult = { fetched: 0, total: currentCached };
   if (forceRefresh || currentCached < 150) {
     syncResult = await syncScope300Wire(meta.scopeType, meta.scopeSlug, Boolean(forceRefresh), syncLang);
+  }
+
+  if (cleanDate) {
+    const existingForDate = (
+      db
+        .prepare(
+          "SELECT COUNT(*) as c FROM wire_dispatches WHERE scope_type = ? AND scope_slug = ? AND language = ? AND date(datetime(published_at, '+5 hours', '+30 minutes')) = date(?)",
+        )
+        .get(meta.scopeType, meta.scopeSlug, syncLang, cleanDate) as { c: number }
+    ).c;
+    if (forceRefresh || existingForDate < 12) {
+      const dateSync = await syncScopeDateWindowWire(meta, cleanDate, syncLang).catch(() => ({ fetched: 0 }));
+      syncResult = { ...syncResult, fetched: syncResult.fetched + dateSync.fetched };
+    }
   }
 
   type TieredWireItem = WireDispatchItem & { _tier: number };
@@ -724,7 +892,22 @@ async function assembleCanonicalScopePool(
     });
   };
 
-  // 1. Primary scope-specific wire dispatches (real Google News / local RSS dispatches for THIS city/state/country)
+  // 1a. Exact-date dispatches first when filtering by a specific day so older dates are never clipped by LIMIT
+  const dateWireRows = cleanDate
+    ? (db
+        .prepare(`
+          SELECT id, scope_type, scope_slug, scope_label, beat, title, summary, detailed_body,
+                 image_url, image_rights, source_name, source_url, author, language, published_at
+          FROM wire_dispatches
+          WHERE scope_type = ? AND scope_slug = ? AND language = 'en'
+            AND date(datetime(published_at, '+5 hours', '+30 minutes')) = date(?)
+          ORDER BY published_at DESC
+          LIMIT 150
+        `)
+        .all(meta.scopeType, meta.scopeSlug, cleanDate) as WireDispatchItem[])
+    : [];
+
+  // 1b. Primary scope-specific wire dispatches (real Google News / local RSS dispatches for THIS city/state/country)
   const wireRows = db
     .prepare(`
       SELECT id, scope_type, scope_slug, scope_label, beat, title, summary, detailed_body,
@@ -741,7 +924,7 @@ async function assembleCanonicalScopePool(
       ? [meta.label, meta.hiLabel, ...(CITY_TEXT_ALIASES[meta.scopeSlug] || [])]
       : [meta.label, meta.hiLabel];
 
-  for (const w of wireRows) {
+  for (const w of [...dateWireRows, ...wireRows]) {
     const hay = `${w.title} ${w.summary} ${w.source_name}`;
     if (isForeignCityPollution(hay, meta)) continue;
     const isStateDeskPad =
@@ -1013,6 +1196,13 @@ async function assembleCanonicalScopePool(
   }
 
   merged.sort((a, b) => {
+    if (cleanDate) {
+      const aIst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(a.published_at));
+      const bIst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(b.published_at));
+      const aHit = aIst === cleanDate ? 0 : 1;
+      const bHit = bIst === cleanDate ? 0 : 1;
+      if (aHit !== bHit) return aHit - bHit;
+    }
     if (a._tier !== b._tier) return a._tier - b._tier;
     return a.published_at < b.published_at ? 1 : -1;
   });
@@ -1115,6 +1305,7 @@ export async function getPagedScopeWire(params: {
   const { capped, beatCounts, availableDates, syncResult } = await assembleCanonicalScopePool(
     meta,
     Boolean(params.forceRefresh),
+    params.date,
   );
 
   const filtered = filterCanonicalPool(capped, params);
@@ -1176,7 +1367,7 @@ export async function exportScopeWireEdition(params: {
   const langFilter: 'all' | 'en' | 'hi' =
     params.lang === 'hi' || params.lang === 'en' ? params.lang : 'all';
 
-  const { capped, availableDates } = await assembleCanonicalScopePool(meta, false);
+  const { capped, availableDates } = await assembleCanonicalScopePool(meta, false, params.date);
   const filtered = filterCanonicalPool(capped, params);
   const pageSize = Math.min(40, Math.max(10, Number(params.pageSize) || 15));
 

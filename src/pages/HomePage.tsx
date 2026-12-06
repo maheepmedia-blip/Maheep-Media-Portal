@@ -159,19 +159,47 @@ export function HomePage() {
     return qs ? `/epaper?${qs}` : '/epaper';
   })();
 
+  const toIstDateKey = (raw?: string) => {
+    if (!raw) return '';
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return '';
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(d);
+  };
+
   const cityFallbackPool: Article[] = (() => {
     if (!cityPride) return [];
     const seen = new Set<string>();
     const combined: Article[] = [];
-    for (const item of [
-      ...(cityPride.cityArticles || []),
-      ...(cityPride.recentCityArticles || []),
-      ...(cityPride.stateArticles || []),
-    ]) {
+    const pool = selectedDate
+      ? [
+          ...(cityPride.cityArticles || []),
+          ...(cityPride.recentCityArticles || []).filter((a) => toIstDateKey(a.published_at) === selectedDate),
+          ...(cityPride.stateArticles || []).filter((a) => toIstDateKey(a.published_at) === selectedDate),
+        ]
+      : [
+          ...(cityPride.cityArticles || []),
+          ...(cityPride.recentCityArticles || []),
+          ...(cityPride.stateArticles || []),
+        ];
+    for (const item of pool) {
       const key = item?.id || item?.title;
       if (key && !seen.has(key)) {
         seen.add(key);
         combined.push(item);
+      }
+    }
+    if (combined.length === 0 && !selectedDate) {
+      for (const item of cityPride.stateArticles || []) {
+        const key = item?.id || item?.title;
+        if (key && !seen.has(key)) {
+          seen.add(key);
+          combined.push(item);
+        }
       }
     }
     return combined;
@@ -190,8 +218,8 @@ export function HomePage() {
       seenTitles.add(tKey);
       out.push(a);
     };
-    for (const a of cityFallbackPool) pushArt(a);
     for (const a of data?.featured || []) pushArt(a);
+    for (const a of cityFallbackPool) pushArt(a);
     for (const a of data?.latest || []) pushArt(a);
     return out;
   })();
@@ -255,6 +283,8 @@ export function HomePage() {
         {/* Clean Edition, City & Date Filter */}
         <EditionDateSelector states={data?.states || []} />
 
+        <AdSlot placement="header_banner" />
+
         {loading && !data ? (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-pulse">
             <div className="lg:col-span-8 h-80 bg-neutral-200 dark:bg-neutral-800 rounded-lg" />
@@ -270,10 +300,10 @@ export function HomePage() {
                     <div>
                       <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#00652E] dark:text-[#4ade80]">
                         <MapPin className="w-3.5 h-3.5" />
-                        <span>Our Pride · {activeCityMeta.state_name}</span>
+                        <span>Our Pride · {activeCityMeta.state_name}{selectedDate ? ` · ${selectedDate}` : ''}</span>
                       </div>
                       <h2 className="font-editorial text-xl font-bold text-neutral-950 dark:text-white mt-0.5">
-                        {activeCityMeta.name.replace(' (town)', '')} Edition
+                        {activeCityMeta.name.replace(' (town)', '')} Edition{selectedDate ? ` (${selectedDate})` : ''}
                       </h2>
                     </div>
                     <Link
@@ -429,6 +459,7 @@ export function HomePage() {
                 <div className="flex items-center justify-between mb-5">
                   <h2 className="font-editorial text-2xl font-bold text-neutral-950 dark:text-white">
                     {selectedEdition === 'all' ? 'Latest Stories' : `${activeMeta.brand} Stories`}
+                    {selectedDate ? ` · ${selectedDate}` : ''}
                   </h2>
                   <Link
                     to="/search"
@@ -444,6 +475,8 @@ export function HomePage() {
                 </div>
               </section>
             )}
+
+            <AdSlot placement="homepage_mid" />
 
             {/* Tier 3: National, States, Business, Sports, Technology & Education */}
             <section className="space-y-8 pt-6 border-t border-neutral-200 dark:border-neutral-800">

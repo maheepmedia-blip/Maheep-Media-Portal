@@ -18,7 +18,18 @@ export function StatesPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'state' | 'ut'>('all');
   const [catFilter, setCatFilter] = useState<string>('all');
+  const [selectedDate, setSelectedDate] = useState<string>('');
   const [loading, setLoading] = useState(true);
+
+  const fmtIst = (d: Date) =>
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(d);
+  const todayIst = fmtIst(new Date());
+  const yesterdayIst = fmtIst(new Date(Date.now() - 86_400_000));
 
   useEffect(() => {
     fetch('/api/states')
@@ -39,13 +50,14 @@ export function StatesPage() {
     else params.set('state', 'any');
     if (catFilter !== 'all') params.set('category', catFilter);
     if (language !== 'all') params.set('language', language);
+    if (selectedDate) params.set('date', selectedDate);
 
     fetch(`/api/articles?${params.toString()}`)
       .then((r) => r.json())
       .then((json) => setArticles(json.articles || []))
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [slug, catFilter, language]);
+  }, [slug, catFilter, language, selectedDate]);
 
   const activeState = states.find((s) => s.slug === slug);
   const filteredStates = states.filter((s) => {
@@ -202,53 +214,105 @@ export function StatesPage() {
           </div>
         </section>
 
-        {/* State News Feed & Category Filter */}
-        <section className="pt-6 border-t border-neutral-200 dark:border-neutral-800">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+        {/* State News Feed, Daily Date & Category Filter */}
+        <section className="pt-6 border-t border-neutral-200 dark:border-neutral-800 space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="flex items-center gap-2">
               <MapPin className="w-4 h-4 text-[#00652E]" />
               <h2 className="font-editorial text-2xl font-bold text-neutral-950 dark:text-white">
                 {activeState ? `Latest from ${activeState.name}` : 'Latest Regional Dispatches'}
+                {selectedDate ? ` (${selectedDate})` : ''}
               </h2>
             </div>
 
-            <div className="flex items-center gap-2 overflow-x-auto pb-1">
-              <button
-                type="button"
-                onClick={() => setCatFilter('all')}
-                className={`px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap ${
-                  catFilter === 'all' ? 'bg-[#00652E] text-white' : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300'
-                }`}
-              >
-                All Categories
-              </button>
-              {categories.slice(0, 6).map((cat) => (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex items-center rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 p-0.5 text-xs">
                 <button
-                  key={cat.id}
                   type="button"
-                  onClick={() => setCatFilter(cat.slug)}
-                  className={`px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap ${
-                    catFilter === cat.slug
-                      ? 'bg-[#00652E] text-white'
-                      : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300'
+                  onClick={() => setSelectedDate('')}
+                  className={`px-2 py-0.5 rounded-sm font-medium whitespace-nowrap ${
+                    selectedDate === '' ? 'bg-[#00652E] text-white' : 'text-neutral-600 dark:text-neutral-300'
                   }`}
                 >
-                  {cat.name}
+                  Latest
                 </button>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate(todayIst)}
+                  className={`px-2 py-0.5 rounded-sm font-medium whitespace-nowrap ${
+                    selectedDate === todayIst ? 'bg-[#00652E] text-white' : 'text-neutral-600 dark:text-neutral-300'
+                  }`}
+                >
+                  Today
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate(yesterdayIst)}
+                  className={`px-2 py-0.5 rounded-sm font-medium whitespace-nowrap ${
+                    selectedDate === yesterdayIst ? 'bg-[#00652E] text-white' : 'text-neutral-600 dark:text-neutral-300'
+                  }`}
+                >
+                  Yesterday
+                </button>
+              </div>
+
+              <input
+                aria-label="Filter regional news by date"
+                type="date"
+                value={selectedDate}
+                max={todayIst}
+                onChange={(e) => setSelectedDate(e.target.value)}
+                className="px-2 py-1 text-xs font-mono-tabular rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 text-neutral-800 dark:text-neutral-200"
+              />
             </div>
+          </div>
+
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            <button
+              type="button"
+              onClick={() => setCatFilter('all')}
+              className={`px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap ${
+                catFilter === 'all' ? 'bg-[#00652E] text-white' : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300'
+              }`}
+            >
+              All Categories
+            </button>
+            {categories.slice(0, 6).map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setCatFilter(cat.slug)}
+                className={`px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap ${
+                  catFilter === cat.slug
+                    ? 'bg-[#00652E] text-white'
+                    : 'bg-neutral-100 dark:bg-neutral-900 text-neutral-700 dark:text-neutral-300'
+                }`}
+              >
+                {cat.name}
+              </button>
+            ))}
           </div>
 
           {loading ? (
             <p className="text-sm text-neutral-500">Loading regional dispatches...</p>
           ) : articles.length === 0 ? (
-            <div className="p-8 border border-neutral-200 dark:border-neutral-800 rounded-lg text-center">
+            <div className="p-8 border border-neutral-200 dark:border-neutral-800 rounded-lg text-center space-y-3">
               <p className="text-base font-medium text-neutral-800 dark:text-neutral-200">
-                No published dispatches yet for {activeState ? activeState.name : 'this filter'}.
+                No published dispatches yet for {activeState ? activeState.name : 'this filter'}
+                {selectedDate ? ` on ${selectedDate}` : ''}.
               </p>
-              <p className="mt-1 text-sm text-neutral-500">
-                Our regional desk and automated RSS feeds continuously update state coverage.
+              <p className="text-sm text-neutral-500">
+                Our regional desk and automated RSS feeds continuously collect daily local state coverage.
               </p>
+              {selectedDate && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate('')}
+                  className="px-4 py-1.5 rounded-sm bg-[#00652E] text-white text-xs font-semibold"
+                >
+                  View All Recent Dates
+                </button>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

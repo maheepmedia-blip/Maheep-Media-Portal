@@ -24,7 +24,7 @@ import {
   Users,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AdminAdsPanel } from '../components/admin/AdminAdsPanel.tsx';
 import { AdminArticleModal } from '../components/admin/AdminArticleModal.tsx';
 import { AdminAuthGate } from '../components/admin/AdminAuthGate.tsx';
@@ -69,9 +69,30 @@ type AdminTab =
   | 'contacts'
   | 'settings';
 
+const VALID_ADMIN_TABS: readonly AdminTab[] = [
+  'overview',
+  'articles',
+  'calendar',
+  'rss',
+  'publishing',
+  'editions',
+  'ads',
+  'growth',
+  'community',
+  'system',
+  'migration',
+  'taxonomy',
+  'contacts',
+  'settings',
+];
+
 export function AdminPage() {
   const { adminToken, adminUser, logoutAdmin } = usePortal();
-  const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+  const [searchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab') as AdminTab | null;
+  const [activeTab, setActiveTab] = useState<AdminTab>(() =>
+    requestedTab && (VALID_ADMIN_TABS as readonly string[]).includes(requestedTab) ? requestedTab : 'overview',
+  );
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 

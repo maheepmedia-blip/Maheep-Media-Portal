@@ -94,12 +94,14 @@ function MapsApiStatusGuard({
 interface IndiaCityDispatchMapProps {
   cities: CityItem[];
   selectedStateSlug?: string;
+  selectedCitySlug?: string;
   onSelectStateSlug?: (stateSlug: string) => void;
 }
 
 function IndiaCityDispatchInner({
   cities,
   selectedStateSlug,
+  selectedCitySlug,
   onSelectStateSlug,
 }: IndiaCityDispatchMapProps) {
   const [selectedCity, setSelectedCity] = useState<CityItem | null>(null);
@@ -107,13 +109,20 @@ function IndiaCityDispatchInner({
   const [infoOpen, setInfoOpen] = useState(false);
 
   const visibleCities = useMemo(() => {
+    const picked = selectedCitySlug ? cities.find((c) => c.slug === selectedCitySlug) : undefined;
+    let base: CityItem[] = [];
     if (selectedStateSlug) {
       const stateMatches = cities.filter((c) => c.state_slug === selectedStateSlug);
-      if (stateMatches.length > 0) return stateMatches.slice(0, 60);
+      if (stateMatches.length > 0) base = stateMatches.slice(0, 60);
     }
-    const capitalsAndMetros = cities.filter((c) => Boolean(c.is_capital) || c.rank <= 45);
-    return capitalsAndMetros.slice(0, 65);
-  }, [cities, selectedStateSlug]);
+    if (base.length === 0) {
+      base = cities.filter((c) => Boolean(c.is_capital) || c.rank <= 45).slice(0, 65);
+    }
+    if (picked && !base.some((c) => c.id === picked.id)) {
+      return [picked, ...base];
+    }
+    return base;
+  }, [cities, selectedStateSlug, selectedCitySlug]);
 
   const cameraTarget = useMemo(() => {
     if (selectedStateSlug) {
@@ -219,6 +228,7 @@ function IndiaCityDispatchInner({
 export function IndiaCityDispatchMap({
   cities,
   selectedStateSlug,
+  selectedCitySlug,
   onSelectStateSlug,
 }: IndiaCityDispatchMapProps) {
   const { language } = usePortal();
@@ -247,6 +257,7 @@ export function IndiaCityDispatchMap({
       <IndiaCityDispatchInner
         cities={cities}
         selectedStateSlug={selectedStateSlug}
+        selectedCitySlug={selectedCitySlug}
         onSelectStateSlug={onSelectStateSlug}
       />
     </APIProvider>
