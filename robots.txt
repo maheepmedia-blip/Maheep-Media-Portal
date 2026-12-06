@@ -12,3 +12,5 @@ Allow: /
 Disallow: /admin
 Disallow: /api/admin
 Disallow: /api/reader
+
+Sitemap: https://maheep-media-portal.onrender.com/sitemap_index.xml
