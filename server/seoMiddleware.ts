@@ -3,32 +3,10 @@ import { db, getSetting, setSetting } from './db.ts';
 import { findCountryBySlug } from '../shared/countries.ts';
 import { CITY_SLUG_ALIASES } from './wire300.ts';
 
-export const DEFAULT_CANONICAL_ORIGIN = 'https://maheep-media-news.onrender.com';
+export const DEFAULT_CANONICAL_ORIGIN = 'https://maheep-media-portal.onrender.com';
 
 export function resolveCanonicalBaseUrl(): string {
-  const customDomain = getSetting('custom_domain', '').trim();
-  if (customDomain && /^https?:\/\//i.test(customDomain)) {
-    return customDomain.replace(/\/$/, '');
-  }
-  const settingCanonical = getSetting('canonical_base_url', '').trim();
-  if (settingCanonical && /^https?:\/\//i.test(settingCanonical)) {
-    return settingCanonical.replace(/\/$/, '');
-  }
-  const renderUrl = process.env.RENDER_EXTERNAL_URL?.trim();
-  if (renderUrl && /^https?:\/\//i.test(renderUrl)) {
-    return renderUrl.replace(/\/$/, '');
-  }
-  const appUrl = process.env.APP_URL?.trim();
-  if (
-    appUrl &&
-    appUrl !== 'MY_APP_URL' &&
-    /^https?:\/\//i.test(appUrl) &&
-    !appUrl.includes('.run.app') &&
-    !appUrl.includes('googleusercontent') &&
-    !appUrl.includes('localhost')
-  ) {
-    return appUrl.replace(/\/$/, '');
-  }
+  // The user-confirmed permanent public origin for all canonical SEO URLs.
   return DEFAULT_CANONICAL_ORIGIN;
 }
 
