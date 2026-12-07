@@ -8,6 +8,7 @@
 5. **Strict Schema & Bounds**: Every string field enforces `.size()` limits matching `firebase-blueprint.json`, `placement` and `language` are strict enums, `id` matches `^[a-zA-Z0-9_\-]+$`, and `start_date`/`end_date` match `^(|\d{4}-\d{2}-\d{2})$`.
 6. **PII Isolation (`/admins/{uid}`)**: Admin records contain verified email addresses and are readable only by the matching user (`request.auth.uid == uid`) or verified bootstrap admin; `allow list` is permanently disabled (`false`); writes are limited strictly to verified bootstrap admin.
 7. **Connection Probe Isolation (`/test/{docId}`)**: Only `get` on `docId == 'connection'` is allowed; `list` and all writes are denied.
+8. **Subscriber PII & Lifecycle Isolation (`/subscriptions/{subscriptionId}`)**: Newspaper subscriptions contain subscriber PII (`subscriber_email`, `subscriber_phone`, `delivery_address`, `pincode`). Only verified owners (`existing().ownerUid == request.auth.uid`) or verified admins may `get` or `list` (with zero `get()`/`exists()` inside `allow list`). Subscribers may only create with `status == 'active'` and may only update while `existing().status in ['active', 'paused']` (terminal `'cancelled'`/`'expired'` locked for non-admins), while financial fields (`amount_inr`, `payment_method`, `transaction_ref`, `subscription_code`, `ownerUid`, `createdAt`) remain immutable.
 
 ## 2. The "Dirty Dozen" Adversarial Payloads (Must All Return PERMISSION_DENIED)
 1. **Unauthenticated Ad Create**: Anonymous client attempts `setDoc(doc(db, 'ads', 'ad-anon-1'), { ...validAd })`.
@@ -22,3 +23,5 @@
 10. **Unauthenticated Blanket List Query**: Public visitor calls `getDocs(collection(db, 'ads'))` without `where('active', '==', true)`.
 11. **Paused Ad Direct Read by Visitor**: Public visitor calls `getDoc(doc(db, 'ads', 'paused-ad-id'))` where `active == false`.
 12. **Self-Assigned Admin Escalation**: Non-admin user attempts `setDoc(doc(db, 'admins', request.auth.uid), { uid: request.auth.uid, email: 'attacker@evil.com', role: 'super_admin', ... })`.
+13. **Cross-Subscriber PII Read**: Verified subscriber A attempts `getDoc(doc(db, 'subscriptions', 'sub-b'))` or unfiltered `getDocs(collection(db, 'subscriptions'))` belonging to subscriber B.
+14. **Subscription Price / Terminal State Tampering**: Verified subscriber attempts `update` changing `amount_inr: 1` or re-activating a `cancelled` subscription.

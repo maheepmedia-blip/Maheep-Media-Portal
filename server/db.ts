@@ -221,6 +221,35 @@ export function initDatabase(): void {
     );
     CREATE INDEX IF NOT EXISTS idx_ad_orders_created ON ad_orders(created_at DESC);
 
+    CREATE TABLE IF NOT EXISTS newspaper_subscriptions (
+      id TEXT PRIMARY KEY,
+      subscription_code TEXT NOT NULL UNIQUE,
+      plan_id TEXT NOT NULL CHECK (plan_id IN ('digital_plus', 'print_daily', 'print_institutional')),
+      plan_name TEXT NOT NULL,
+      billing_cycle TEXT NOT NULL CHECK (billing_cycle IN ('monthly', 'quarterly', 'annual')),
+      delivery_type TEXT NOT NULL CHECK (delivery_type IN ('digital', 'print', 'print_institutional')),
+      edition_language TEXT NOT NULL DEFAULT 'all' CHECK (edition_language IN ('all', 'en', 'hi')),
+      edition_scope TEXT NOT NULL DEFAULT 'all' CHECK (edition_scope IN ('all', 'national', 'international', 'local')),
+      city_slug TEXT DEFAULT '',
+      subscriber_name TEXT NOT NULL,
+      subscriber_email TEXT NOT NULL,
+      subscriber_phone TEXT NOT NULL,
+      delivery_address TEXT DEFAULT '',
+      city_name TEXT DEFAULT '',
+      pincode TEXT DEFAULT '',
+      amount_inr INTEGER NOT NULL,
+      payment_method TEXT NOT NULL DEFAULT 'upi' CHECK (payment_method IN ('upi')),
+      payment_summary TEXT NOT NULL DEFAULT '',
+      transaction_ref TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'cancelled', 'expired')),
+      start_date TEXT NOT NULL,
+      end_date TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_newspaper_subs_created ON newspaper_subscriptions(created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_newspaper_subs_email ON newspaper_subscriptions(subscriber_email);
+
     CREATE TABLE IF NOT EXISTS wire_dispatches (
       id TEXT PRIMARY KEY,
       scope_type TEXT NOT NULL CHECK (scope_type IN ('city', 'state', 'country')),

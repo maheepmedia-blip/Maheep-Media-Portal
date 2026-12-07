@@ -21,6 +21,7 @@ import {
   Sliders,
   Trash2,
   TrendingUp,
+  Truck,
   Users,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -32,12 +33,14 @@ import { AdminCalendarPanel } from '../components/admin/AdminCalendarPanel.tsx';
 import { AdminCommunityPanel } from '../components/admin/AdminCommunityPanel.tsx';
 import { AdminGrowthPanel } from '../components/admin/AdminGrowthPanel.tsx';
 import { AdminMigrationPanel } from '../components/admin/AdminMigrationPanel.tsx';
+import { AdminSubscriptionsPanel } from '../components/admin/AdminSubscriptionsPanel.tsx';
 import { onAuthStateChanged } from 'firebase/auth';
 import { AdminSystemPanel } from '../components/admin/AdminSystemPanel.tsx';
 import { SeoHead } from '../components/SeoHead.tsx';
 import { usePortal } from '../context/PortalContext.tsx';
 import { BOOTSTRAP_ADMIN_EMAIL, auth } from '../firebase.ts';
 import { fetchAllAdsFromFirestore } from '../services/adsFirestore.ts';
+import { fetchAllSubscriptionsFromFirestore } from '../services/subscriptionsFirestore.ts';
 import type {
   AdminUser,
   Advertisement,
@@ -61,6 +64,7 @@ type AdminTab =
   | 'publishing'
   | 'editions'
   | 'ads'
+  | 'subscriptions'
   | 'growth'
   | 'community'
   | 'system'
@@ -77,6 +81,7 @@ const VALID_ADMIN_TABS: readonly AdminTab[] = [
   'publishing',
   'editions',
   'ads',
+  'subscriptions',
   'growth',
   'community',
   'system',
@@ -109,6 +114,7 @@ export function AdminPage() {
     };
     editions: number;
     adsActive?: number;
+    newspaperSubscriptionsActive?: number;
     contactsNew: number;
     commentsPending?: number;
     subscribers: number;
@@ -246,15 +252,24 @@ export function AdminPage() {
     if (!adminToken) return;
     const unsub = onAuthStateChanged(auth, (user) => {
       if (user && user.emailVerified && user.email === BOOTSTRAP_ADMIN_EMAIL) {
-        fetchAllAdsFromFirestore()
-          .then((cloudList) => {
-            if (cloudList.length === 0) return;
+        Promise.all([
+          fetchAllAdsFromFirestore().then((cloudList) => {
+            if (cloudList.length === 0) return false;
             return authFetch('/api/admin/ads/sync', {
               method: 'POST',
               body: JSON.stringify({ ads: cloudList }),
-            }).then((r) => {
-              if (r.ok) return loadAll();
-            });
+            }).then((r) => r.ok);
+          }),
+          fetchAllSubscriptionsFromFirestore().then((cloudSubs) => {
+            if (cloudSubs.length === 0) return false;
+            return authFetch('/api/admin/subscriptions/sync', {
+              method: 'POST',
+              body: JSON.stringify({ subscriptions: cloudSubs }),
+            }).then((r) => r.ok);
+          }),
+        ])
+          .then((results) => {
+            if (results.some(Boolean)) return loadAll();
           })
           .catch(() => {});
       }
@@ -429,6 +444,7 @@ export function AdminPage() {
     { id: 'publishing', label: 'Publishing & AI', icon: Sliders },
     { id: 'editions', label: 'E-Paper Editions', icon: BookOpen },
     { id: 'ads', label: 'Advertisements', icon: Megaphone },
+    { id: 'subscriptions', label: 'Newspaper Subs', icon: Truck },
     { id: 'growth', label: 'Growth, SEO & SEM', icon: TrendingUp },
     { id: 'community', label: 'Comments & Analytics', icon: BarChart3 },
     { id: 'system', label: 'System, Backups & Cron', icon: Activity },
@@ -599,6 +615,7 @@ export function AdminPage() {
                   ["Today's News", overview.stats.todaysArticles],
                   ['E-Paper Editions', overview.editions],
                   ['Active Ads', overview.adsActive ?? 0],
+                  ['Print & Digital Subs', overview.newspaperSubscriptionsActive ?? 0],
                   ['Pending Comments', overview.commentsPending ?? 0],
                   ['Unread Contacts', overview.contactsNew],
                   ['Newsletter Readers', overview.subscribers],
@@ -1152,6 +1169,11 @@ export function AdminPage() {
 
           {/* TAB: ADVERTISEMENTS */}
           {activeTab === 'ads' && <AdminAdsPanel token={adminToken} ads={ads} onRefresh={loadAll} />}
+
+          {/* TAB: NEWSPAPER SUBSCRIPTIONS */}
+          {activeTab === 'subscriptions' && (
+            <AdminSubscriptionsPanel token={adminToken} onRefresh={loadAll} />
+          )}
 
           {/* TAB: COMMENTS, ANALYTICS & WEB PUSH */}
           {activeTab === 'community' && <AdminCommunityPanel token={adminToken} onRefreshOverview={loadAll} />}

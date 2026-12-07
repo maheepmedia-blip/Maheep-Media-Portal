@@ -622,6 +622,13 @@ export function EPaperPage() {
                   ))}
                 </div>
 
+                <Link
+                  to="/subscribe"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm border border-[#00652E] text-[#00652E] dark:border-[#4ade80] dark:text-[#4ade80] hover:bg-[#EAF5E5] dark:hover:bg-neutral-900 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+                >
+                  {isHi ? 'प्रिंट व डिजिटल सदस्यता' : 'Print & Digital Pass'}
+                </Link>
+
                 {paperSection === 'broadsheet' && selectedEdition && (
                   <button
                     type="button"
@@ -631,7 +638,7 @@ export function EPaperPage() {
                         fileName: `maheep-epaper-full-${selectedEdition.edition_date}`,
                       });
                     }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-sm bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-sm bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
                   >
                     <Download className="w-3.5 h-3.5" /> {isHi ? 'ई-पेपर डाउनलोड' : 'Download E-Paper'}
                   </button>

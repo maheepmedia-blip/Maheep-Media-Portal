@@ -595,7 +595,7 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
     '/advertise': {
       title: 'Advertise on Maheep E-Paper — ₹200/Day | Maheep News Portal',
       description:
-        'Book website banners and E-Paper broadsheet ads (front, quarter, half, full page) for ₹200/day with instant UPI QR, card, netbanking & wallet checkout.',
+        'Book website banners and E-Paper broadsheet ads (front, quarter, half, full page) for ₹200/day with instant UPI QR and UPI ID checkout.',
       canonicalPath: '/advertise',
       jsonLd: {
         '@context': 'https://schema.org',
@@ -618,8 +618,57 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
     '/book-ad': {
       title: 'Advertise on Maheep E-Paper — ₹200/Day | Maheep News Portal',
       description:
-        'Book website banners and E-Paper broadsheet ads (front, quarter, half, full page) for ₹200/day with instant UPI QR, card, netbanking & wallet checkout.',
+        'Book website banners and E-Paper broadsheet ads (front, quarter, half, full page) for ₹200/day with instant UPI QR and UPI ID checkout.',
       canonicalPath: '/advertise',
+    },
+    '/subscribe': {
+      title: 'Newspaper Subscription — Print & Digital E-Paper | Maheep News Portal',
+      description:
+        'Subscribe to Maheep Newspaper Print Home Delivery (₹149/mo) or Digital E-Paper Plus (₹49/mo) in English & Hindi via instant UPI QR checkout.',
+      canonicalPath: '/subscribe',
+      keywords:
+        'newspaper subscription india, maheep newspaper subscription, hindi newspaper home delivery, digital epaper subscription, subscribe maheep epaper',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'Service',
+        name: 'Maheep Newspaper Print & Digital Subscription',
+        provider: {
+          '@type': 'NewsMediaOrganization',
+          name: 'Maheep News Portal',
+          url: `${baseUrl}/`,
+        },
+        areaServed: 'IN',
+        hasOfferCatalog: {
+          '@type': 'OfferCatalog',
+          name: 'Newspaper Subscription Plans',
+          itemListElement: [
+            {
+              '@type': 'Offer',
+              name: 'Digital E-Paper Plus (Monthly)',
+              price: '49',
+              priceCurrency: 'INR',
+            },
+            {
+              '@type': 'Offer',
+              name: 'Print Home Delivery + Digital (Monthly)',
+              price: '149',
+              priceCurrency: 'INR',
+            },
+            {
+              '@type': 'Offer',
+              name: 'Family & Office Print Bundle (Monthly)',
+              price: '299',
+              priceCurrency: 'INR',
+            },
+          ],
+        },
+      },
+    },
+    '/subscription': {
+      title: 'Newspaper Subscription — Print & Digital E-Paper | Maheep News Portal',
+      description:
+        'Subscribe to Maheep Newspaper Print Home Delivery (₹149/mo) or Digital E-Paper Plus (₹49/mo) in English & Hindi via instant UPI QR checkout.',
+      canonicalPath: '/subscribe',
     },
     '/contact': {
       title: 'Contact & Editorial Desk — Maheep News Portal',
@@ -837,6 +886,8 @@ function buildSsrSemanticFallback(rawUrl: string, baseUrl: string, meta: RouteSe
       <a href="/epaper?section=worldwire">WorldWire (50 Countries)</a> ·
       <a href="/states">States &amp; UTs</a> ·
       <a href="/guides">Citizen Guides</a> ·
+      <a href="/subscribe">Newspaper Subscription</a> ·
+      <a href="/advertise">Advertise</a> ·
       <a href="/rss.xml">RSS</a> ·
       <a href="/llms.txt">llms.txt</a>
     </nav>

@@ -7,24 +7,9 @@ export const MERCHANT_UPI_NAME = 'DEEPAK DUBEY';
 
 export const AD_PAYMENT_OPTIONS: readonly AdPaymentOption[] = [
   {
-    id: 'card',
-    label: 'क्रेडिट / डेबिट कार्ड',
-    englishSubtitle: 'Credit / Debit Card (Visa, Mastercard, RuPay)',
-  },
-  {
     id: 'upi',
     label: 'UPI',
-    englishSubtitle: 'BHIM, Google Pay, PhonePe, Paytm UPI ID',
-  },
-  {
-    id: 'netbanking',
-    label: 'इंटरनेट बैंक',
-    englishSubtitle: 'Internet Banking (SBI, HDFC, ICICI, Axis, PNB, Kotak)',
-  },
-  {
-    id: 'wallet',
-    label: 'वॉलेट',
-    englishSubtitle: 'Digital Wallets (Paytm, PhonePe, Amazon Pay, Mobikwik)',
+    englishSubtitle: 'Scan UPI QR · BHIM, Google Pay, PhonePe, Paytm',
   },
 ];
 

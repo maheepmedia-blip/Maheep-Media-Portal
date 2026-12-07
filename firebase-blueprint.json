@@ -163,6 +163,181 @@
         "updatedAt"
       ]
     },
+    "NewspaperSubscription": {
+      "title": "NewspaperSubscription",
+      "description": "Digital E-Paper and Print Home Delivery newspaper subscription record synced to Cloud Firestore.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique subscription document ID."
+        },
+        "subscription_code": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 40,
+          "pattern": "^MNP-SUB-[A-Z0-9]+$",
+          "description": "Human-readable Maheep subscriber pass code."
+        },
+        "plan_id": {
+          "type": "string",
+          "enum": ["digital_plus", "print_daily", "print_institutional"],
+          "description": "Selected newspaper subscription plan."
+        },
+        "plan_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Display title of the subscription plan."
+        },
+        "billing_cycle": {
+          "type": "string",
+          "enum": ["monthly", "quarterly", "annual"],
+          "description": "Subscription billing duration."
+        },
+        "delivery_type": {
+          "type": "string",
+          "enum": ["digital", "print", "print_institutional"],
+          "description": "Fulfillment mode (digital E-Paper or doorstep print delivery)."
+        },
+        "edition_language": {
+          "type": "string",
+          "enum": ["all", "en", "hi"],
+          "description": "Preferred edition language."
+        },
+        "edition_scope": {
+          "type": "string",
+          "enum": ["all", "national", "international", "local"],
+          "description": "Preferred broadsheet desk."
+        },
+        "city_slug": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[a-z0-9_\\-]*$",
+          "description": "Optional city bureau slug for local print or Our Pride edition."
+        },
+        "subscriber_name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Full name of subscriber or organization."
+        },
+        "subscriber_email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 200,
+          "description": "Subscriber email for digital pass & receipts."
+        },
+        "subscriber_phone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 24,
+          "description": "Subscriber phone number for delivery coordination."
+        },
+        "delivery_address": {
+          "type": "string",
+          "maxLength": 400,
+          "description": "Doorstep street address for print delivery plans."
+        },
+        "city_name": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Delivery city or town name."
+        },
+        "pincode": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^(|\\d{6})$",
+          "description": "6-digit Indian postal PIN code for print delivery."
+        },
+        "amount_inr": {
+          "type": "integer",
+          "description": "Total amount paid in Indian Rupees."
+        },
+        "payment_method": {
+          "type": "string",
+          "enum": ["upi"],
+          "description": "Payment method used (UPI only)."
+        },
+        "payment_summary": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 180,
+          "description": "Verified UPI ID or UTR reference summary."
+        },
+        "transaction_ref": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 40,
+          "description": "Portal receipt transaction reference."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "paused", "cancelled", "expired"],
+          "description": "Current subscription lifecycle status."
+        },
+        "start_date": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Subscription start date in IST (YYYY-MM-DD)."
+        },
+        "end_date": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Subscription end date in IST (YYYY-MM-DD)."
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the subscriber or syncing admin."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "subscription_code",
+        "plan_id",
+        "plan_name",
+        "billing_cycle",
+        "delivery_type",
+        "edition_language",
+        "edition_scope",
+        "city_slug",
+        "subscriber_name",
+        "subscriber_email",
+        "subscriber_phone",
+        "delivery_address",
+        "city_name",
+        "pincode",
+        "amount_inr",
+        "payment_method",
+        "payment_summary",
+        "transaction_ref",
+        "status",
+        "start_date",
+        "end_date",
+        "ownerUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "ConnectionTest": {
       "title": "ConnectionTest",
       "description": "Read-only connectivity probe document.",
@@ -188,6 +363,12 @@
         "$ref": "#/entities/Advertisement"
       },
       "description": "Cloud-persisted sponsor advertisements for Website and E-Paper."
+    },
+    "/subscriptions/{subscriptionId}": {
+      "schema": {
+        "$ref": "#/entities/NewspaperSubscription"
+      },
+      "description": "Cloud-persisted Digital E-Paper and Print Newspaper subscriptions."
     },
     "/test/{docId}": {
       "schema": {

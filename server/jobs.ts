@@ -454,9 +454,33 @@ async function schedulerTick() {
   }
 }
 
+let keepAliveTimer: NodeJS.Timeout | null = null;
+
+async function pingExternalKeepAlive(): Promise<void> {
+  const candidates = Array.from(
+    new Set(
+      [
+        process.env.RENDER_EXTERNAL_URL || '',
+        process.env.APP_URL || '',
+      ]
+        .map((u) => u.trim().replace(/\/+$/, ''))
+        .filter((u) => /^https?:\/\//i.test(u) && !u.includes('localhost') && !u.includes('127.0.0.1')),
+    ),
+  );
+  for (const base of candidates) {
+    try {
+      await fetch(`${base}/api/health`, { method: 'GET', signal: AbortSignal.timeout(8000) });
+      await fetch(`${base}/robots.txt`, { method: 'GET', signal: AbortSignal.timeout(8000) });
+    } catch {
+      // Non-fatal keep-alive timeout
+    }
+  }
+}
+
 export function startUnifiedScheduler(): void {
   if (minuteTicker) clearInterval(minuteTicker);
   if (startupJobTimer) clearTimeout(startupJobTimer);
+  if (keepAliveTimer) clearInterval(keepAliveTimer);
 
   // Initial check 2s after startup so HTTP server binds port 3000 immediately
   startupJobTimer = setTimeout(() => {
@@ -466,6 +490,11 @@ export function startUnifiedScheduler(): void {
   minuteTicker = setInterval(() => {
     void schedulerTick().catch((err) => console.error('Scheduler tick error:', err));
   }, 60_000);
+
+  // Keep Render external ingress active (prevents Render free-tier sleep returning "Disallow: /" on /robots.txt)
+  keepAliveTimer = setInterval(() => {
+    void pingExternalKeepAlive();
+  }, 9 * 60_000);
 }
 
 export function listRecentCronRuns(limit = 40) {

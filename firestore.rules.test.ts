@@ -134,4 +134,23 @@ export const DIRTY_DOZEN_CASES: SecurityTestCase[] = [
     payload: { uid: 'reader-uid', email: 'reader@example.com', role: 'super_admin' },
     expected: 'PERMISSION_DENIED',
   },
+  {
+    id: 'DD-13',
+    name: 'Verified subscriber attempts unfiltered list or cross-user PII read on subscriptions',
+    actor: 'verified_reader',
+    collectionPath: 'subscriptions',
+    docId: 'sub-other-13',
+    operation: 'get',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    id: 'DD-14',
+    name: 'Verified subscriber attempts financial field tampering (amount_inr) on subscription update',
+    actor: 'verified_reader',
+    collectionPath: 'subscriptions',
+    docId: 'sub-own-14',
+    operation: 'update',
+    payload: { amount_inr: 1, payment_method: 'upi' },
+    expected: 'PERMISSION_DENIED',
+  },
 ];

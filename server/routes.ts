@@ -54,6 +54,7 @@ import {
   registerReaderAccount,
   requireReader,
   verifyFirebaseGoogleIdToken,
+  verifyReaderToken,
 } from './readerAuth.ts';
 import {
   backfillArticleRealPhotos,
@@ -78,6 +79,18 @@ import {
   type WireScopeType,
 } from './wire300.ts';
 import { COUNTRIES_DIRECTORY } from '../shared/countries.ts';
+import { addDaysToIsoDate } from '../src/constants/ads.ts';
+import {
+  computeSubscriptionEndDate,
+  getSubscriptionAmountInr,
+  getSubscriptionPlan,
+} from '../src/constants/subscriptions.ts';
+import type {
+  SubscriptionBillingCycle,
+  SubscriptionDeliveryType,
+  SubscriptionPlanId,
+  SubscriptionStatus,
+} from '../src/types/news.ts';
 
 function sanitizeSafeUrl(raw: unknown): string {
   const s = String(raw || '').trim();
@@ -213,6 +226,8 @@ export function registerApiRoutes(app: Express): void {
       [
         'User-agent: *',
         'Allow: /',
+        'Allow: /subscribe',
+        'Allow: /epaper',
         'Allow: /sitemap_index.xml',
         'Allow: /sitemap.xml',
         'Allow: /sitemap-news.xml',
@@ -234,16 +249,40 @@ export function registerApiRoutes(app: Express): void {
         'Allow: /',
         'Disallow: /admin',
         'Disallow: /api/admin',
+        'Disallow: /api/reader',
         '',
         'User-agent: Googlebot-Mobile',
         'Allow: /',
         'Disallow: /admin',
         'Disallow: /api/admin',
+        'Disallow: /api/reader',
         '',
         'User-agent: Google-InspectionTool',
         'Allow: /',
+        'Allow: /epaper',
+        'Allow: /subscribe',
+        'Allow: /national',
+        'Allow: /states',
+        'Allow: /business-sports',
+        'Allow: /guides',
+        'Allow: /briefing',
+        'Allow: /timelines',
+        'Allow: /authors',
+        'Allow: /advertise',
+        'Allow: /contact',
+        'Allow: /search',
+        'Allow: /api/home',
+        'Allow: /api/articles',
+        'Allow: /api/editions',
+        'Allow: /api/epaper/',
+        'Allow: /api/states',
+        'Allow: /api/cities',
+        'Allow: /api/guides',
+        'Allow: /api/categories',
+        'Allow: /api/media/',
         'Disallow: /admin',
         'Disallow: /api/admin',
+        'Disallow: /api/reader',
         '',
         'User-agent: Googlebot-News',
         'Allow: /',
@@ -328,6 +367,7 @@ export function registerApiRoutes(app: Express): void {
     const staticRoutes = [
       '',
       '/epaper',
+      '/subscribe',
       '/national',
       '/states',
       '/business-sports',
@@ -2334,17 +2374,10 @@ ${itemsXml}
     const DAILY_RATE_INR = 200;
     const totalAmountInr = days * DAILY_RATE_INR;
 
-    const PAYMENT_LABELS: Record<'card' | 'upi' | 'netbanking' | 'wallet', string> = {
-      card: 'क्रेडिट / डेबिट कार्ड',
-      upi: 'UPI',
-      netbanking: 'इंटरनेट बैंक',
-      wallet: 'वॉलेट',
-    };
-
-    const paymentMethod = String(rawBody.payment_method || '').trim() as keyof typeof PAYMENT_LABELS;
-    if (!Object.prototype.hasOwnProperty.call(PAYMENT_LABELS, paymentMethod)) {
+    const paymentMethod = String(rawBody.payment_method || '').trim();
+    if (paymentMethod !== 'upi') {
       res.status(400).json({
-        error: 'Please select a payment option: क्रेडिट / डेबिट कार्ड, UPI, इंटरनेट बैंक, or वॉलेट.',
+        error: 'Only UPI payment is accepted. Please scan the UPI QR code or enter your UPI ID / UTR.',
       });
       return;
     }
@@ -2352,62 +2385,24 @@ ${itemsXml}
     const pd = (rawBody.payment_details && typeof rawBody.payment_details === 'object'
       ? rawBody.payment_details
       : {}) as Record<string, unknown>;
-    let paymentSummary = '';
 
-    if (paymentMethod === 'card') {
-      const cardHolder = String(pd.card_holder || '').trim().slice(0, 80);
-      const cardLast4 = String(pd.card_last4 || '').trim();
-      const cardExpiry = String(pd.card_expiry || '').trim();
-      const cardNetwork = String(pd.card_network || 'Card').trim().slice(0, 24) || 'Card';
-      if (cardHolder.length < 2) {
-        res.status(400).json({ error: 'Cardholder name is required for क्रेडिट / डेबिट कार्ड payment.' });
-        return;
-      }
-      if (!/^\d{4}$/.test(cardLast4)) {
-        res.status(400).json({ error: 'Valid 16-digit card number is required.' });
-        return;
-      }
-      if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(cardExpiry)) {
-        res.status(400).json({ error: 'Valid card expiry (MM/YY) is required.' });
-        return;
-      }
-      paymentSummary = `${cardNetwork} •••• ${cardLast4} (${cardHolder})`;
-    } else if (paymentMethod === 'upi') {
-      const upiRefRaw = String(pd.upi_id || pd.upi_utr || '').trim().slice(0, 96);
-      const isValidUpiId = /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9.-]{2,32}$/.test(upiRefRaw);
-      const isValidUtr = /^[a-zA-Z0-9]{8,30}$/.test(upiRefRaw);
-      if (!isValidUpiId && !isValidUtr) {
-        res.status(400).json({
-          error: 'Please enter your UPI ID (e.g. name@upi) or 12-digit UPI Transaction / UTR Ref after scanning QR.',
-        });
-        return;
-      }
-      paymentSummary = isValidUtr
-        ? `UPI QR Ref ${upiRefRaw} → boim-683807650149@boi`
-        : `UPI (${upiRefRaw}) → boim-683807650149@boi`;
-    } else if (paymentMethod === 'netbanking') {
-      const bankName = String(pd.bank_name || '').trim().slice(0, 80);
-      if (bankName.length < 2) {
-        res.status(400).json({ error: 'Please select your bank for इंटरनेट बैंक payment.' });
-        return;
-      }
-      paymentSummary = `इंटरनेट बैंक (${bankName})`;
-    } else if (paymentMethod === 'wallet') {
-      const walletProvider = String(pd.wallet_provider || '').trim().slice(0, 60);
-      const walletRef = String(pd.wallet_phone_last4 || '').replace(/\D/g, '').slice(-4);
-      if (walletProvider.length < 2) {
-        res.status(400).json({ error: 'Please select a digital wallet provider.' });
-        return;
-      }
-      paymentSummary = walletRef
-        ? `वॉलेट (${walletProvider} · ••••${walletRef})`
-        : `वॉलेट (${walletProvider})`;
+    const upiRefRaw = String(pd.upi_id || pd.upi_utr || '').trim().slice(0, 96);
+    const isValidUpiId = /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9.-]{2,32}$/.test(upiRefRaw);
+    const isValidUtr = /^[a-zA-Z0-9]{8,30}$/.test(upiRefRaw);
+    if (!isValidUpiId && !isValidUtr) {
+      res.status(400).json({
+        error: 'Please enter your UPI ID (e.g. name@upi) or 12-digit UPI Transaction / UTR Ref after scanning QR.',
+      });
+      return;
     }
+    const paymentSummary = isValidUtr
+      ? `UPI QR Ref ${upiRefRaw} → boim-683807650149@boi`
+      : `UPI (${upiRefRaw}) → boim-683807650149@boi`;
 
     const adId = `ad-${crypto.randomUUID().slice(0, 10)}`;
     const orderId = `ord-${crypto.randomUUID().slice(0, 10)}`;
     const transactionRef = `MNP-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-    const paymentMethodLabel = PAYMENT_LABELS[paymentMethod];
+    const paymentMethodLabel = 'UPI';
 
     const createBookingTx = db.transaction(() => {
       db.prepare(`
@@ -2473,6 +2468,352 @@ ${itemsXml}
       ad: createdAd,
       order: createdOrder,
     });
+  });
+
+  // ---------------- PUBLIC NEWSPAPER SUBSCRIPTIONS (PRINT & DIGITAL E-PAPER PLUS) ----------------
+
+  app.post('/api/subscriptions/checkout', (req, res) => {
+    const allowed = checkRateLimit(`sub_checkout:${req.ip || 'anon'}`, 10, 10 * 60_000);
+    if (!allowed) {
+      res.status(429).json({ error: 'Too many subscription attempts. Please wait a few minutes.' });
+      return;
+    }
+
+    const rawBody = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    const rawPlanId = String(rawBody.plan_id || '').trim();
+    if (!['digital_plus', 'print_daily', 'print_institutional'].includes(rawPlanId)) {
+      res.status(400).json({ error: 'Please select a valid newspaper subscription plan.' });
+      return;
+    }
+    const planId = rawPlanId as SubscriptionPlanId;
+    const plan = getSubscriptionPlan(planId);
+
+    const rawCycle = String(rawBody.billing_cycle || '').trim();
+    if (!['monthly', 'quarterly', 'annual'].includes(rawCycle)) {
+      res.status(400).json({ error: 'Please select a valid billing cycle (Monthly, Quarterly, or Annual).' });
+      return;
+    }
+    const billingCycle = rawCycle as SubscriptionBillingCycle;
+
+    const editionLanguage =
+      rawBody.edition_language === 'en' || rawBody.edition_language === 'hi' ? rawBody.edition_language : 'all';
+    const rawScope = String(rawBody.edition_scope || 'all').trim();
+    const editionScope = ['all', 'national', 'international', 'local'].includes(rawScope)
+      ? (rawScope as 'all' | 'national' | 'international' | 'local')
+      : 'all';
+    const citySlugRaw = String(rawBody.city_slug || '').trim().toLowerCase().slice(0, 80);
+    const citySlug = /^[a-z0-9_-]{0,80}$/.test(citySlugRaw) ? citySlugRaw : '';
+
+    const subscriberName = String(rawBody.subscriber_name || '').trim().slice(0, 120);
+    const subscriberEmail = String(rawBody.subscriber_email || '').trim().toLowerCase().slice(0, 200);
+    const subscriberPhone = String(rawBody.subscriber_phone || '').trim().slice(0, 24);
+    const deliveryAddress = String(rawBody.delivery_address || '').trim().slice(0, 400);
+    const cityName = String(rawBody.city_name || '').trim().slice(0, 100);
+    const pincode = String(rawBody.pincode || '').trim().slice(0, 10);
+
+    if (subscriberName.length < 2) {
+      res.status(400).json({ error: 'Subscriber full name is required (min 2 characters).' });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(subscriberEmail)) {
+      res.status(400).json({ error: 'Valid subscriber email address is required for your pass and receipt.' });
+      return;
+    }
+    const phoneDigits = subscriberPhone.replace(/\D/g, '');
+    if (subscriberPhone.length < 7 || phoneDigits.length < 7) {
+      res.status(400).json({ error: 'Valid subscriber phone / WhatsApp number is required.' });
+      return;
+    }
+
+    if (plan.requiresAddress) {
+      if (deliveryAddress.length < 6) {
+        res.status(400).json({ error: 'Complete doorstep delivery address is required for Print Newspaper delivery.' });
+        return;
+      }
+      if (cityName.length < 2) {
+        res.status(400).json({ error: 'Delivery city or town name is required for Print Newspaper delivery.' });
+        return;
+      }
+      if (!/^\d{6}$/.test(pincode)) {
+        res.status(400).json({ error: 'Valid 6-digit Indian postal PIN code is required for Print Newspaper delivery.' });
+        return;
+      }
+    } else if (pincode && !/^\d{6}$/.test(pincode)) {
+      res.status(400).json({ error: 'PIN code must be 6 digits.' });
+      return;
+    }
+
+    const todayIst = getTodayIndiaDate();
+    const startDate = String(rawBody.start_date || todayIst).trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+      res.status(400).json({ error: 'Start date must use YYYY-MM-DD format.' });
+      return;
+    }
+    const startParsed = new Date(`${startDate}T00:00:00Z`);
+    if (Number.isNaN(startParsed.getTime()) || startParsed.toISOString().slice(0, 10) !== startDate) {
+      res.status(400).json({ error: 'Invalid calendar start date provided.' });
+      return;
+    }
+    const maxStartIst = addDaysToIsoDate(todayIst, 90);
+    if (startDate < todayIst || startDate > maxStartIst) {
+      res.status(400).json({ error: `Start date must be between ${todayIst} and ${maxStartIst}.` });
+      return;
+    }
+
+    const paymentMethod = String(rawBody.payment_method || '').trim();
+    if (paymentMethod !== 'upi') {
+      res.status(400).json({
+        error: 'Only UPI payment is accepted. Please scan the UPI QR code or enter your UPI ID / UTR.',
+      });
+      return;
+    }
+
+    const pd = (rawBody.payment_details && typeof rawBody.payment_details === 'object'
+      ? rawBody.payment_details
+      : {}) as Record<string, unknown>;
+    const upiRefRaw = String(pd.upi_id || pd.upi_utr || '').trim().slice(0, 96);
+    const isValidUpiId = /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9.-]{2,32}$/.test(upiRefRaw);
+    const isValidUtr = /^[a-zA-Z0-9]{8,30}$/.test(upiRefRaw);
+    if (!isValidUpiId && !isValidUtr) {
+      res.status(400).json({
+        error: 'Please enter your UPI ID (e.g. name@upi) or 12-digit UPI Transaction / UTR Ref after scanning QR.',
+      });
+      return;
+    }
+    const paymentSummary = (
+      isValidUtr
+        ? `UPI QR Ref ${upiRefRaw} → boim-683807650149@boi`
+        : `UPI (${upiRefRaw}) → boim-683807650149@boi`
+    ).slice(0, 180);
+
+    const amountInr = getSubscriptionAmountInr(plan.id, billingCycle);
+    const endDate = computeSubscriptionEndDate(startDate, billingCycle);
+
+    const id = `sub-${crypto.randomUUID().slice(0, 10)}`;
+    const subscriptionCode = `MNP-SUB-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+    const transactionRef = `MNPS-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+
+    db.prepare(`
+      INSERT INTO newspaper_subscriptions (
+        id, subscription_code, plan_id, plan_name, billing_cycle, delivery_type,
+        edition_language, edition_scope, city_slug,
+        subscriber_name, subscriber_email, subscriber_phone,
+        delivery_address, city_name, pincode,
+        amount_inr, payment_method, payment_summary, transaction_ref, status,
+        start_date, end_date
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'upi', ?, ?, 'active', ?, ?)
+    `).run(
+      id,
+      subscriptionCode,
+      plan.id,
+      plan.name,
+      billingCycle,
+      plan.deliveryType,
+      editionLanguage,
+      editionScope,
+      citySlug,
+      subscriberName,
+      subscriberEmail,
+      subscriberPhone,
+      plan.requiresAddress ? deliveryAddress : deliveryAddress || '',
+      cityName,
+      pincode,
+      amountInr,
+      paymentSummary,
+      transactionRef,
+      startDate,
+      endDate,
+    );
+
+    const subscription = db.prepare('SELECT * FROM newspaper_subscriptions WHERE id = ?').get(id);
+
+    void sendAdminContactNotification({
+      name: subscriberName,
+      email: subscriberEmail,
+      phone: subscriberPhone,
+      subject: `Newspaper Subscription (${subscriptionCode}) — ₹${amountInr} · ${plan.name}`,
+      message: [
+        `Plan: ${plan.name} (${billingCycle})`,
+        `Delivery Type: ${plan.deliveryType}`,
+        `Amount Paid: ₹${amountInr} (${paymentSummary})`,
+        `Edition Preference: ${editionLanguage.toUpperCase()} / ${editionScope}${citySlug ? ` (${citySlug})` : ''}`,
+        `Period: ${startDate} to ${endDate}`,
+        plan.requiresAddress ? `Address: ${deliveryAddress}, ${cityName} - ${pincode}` : 'Digital E-Paper Plus Pass',
+      ].join('\n'),
+      inquiryType: 'subscription',
+    }).catch(() => {});
+
+    res.status(201).json({ ok: true, subscription });
+  });
+
+  app.get('/api/subscriptions/lookup', (req, res) => {
+    const authHeader = req.headers.authorization || '';
+    const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const readerPayload = bearer ? verifyReaderToken(bearer) : null;
+
+    const code = String(req.query.code || '').trim().toUpperCase();
+    const email = String(req.query.email || '').trim().toLowerCase();
+    const phoneLast4 = String(req.query.phone_last4 || '').trim();
+
+    if (readerPayload) {
+      const rows = code
+        ? db
+            .prepare(
+              'SELECT * FROM newspaper_subscriptions WHERE LOWER(subscriber_email) = ? AND UPPER(subscription_code) = ? ORDER BY created_at DESC LIMIT 20',
+            )
+            .all(readerPayload.email.toLowerCase(), code)
+        : db
+            .prepare(
+              'SELECT * FROM newspaper_subscriptions WHERE LOWER(subscriber_email) = ? ORDER BY created_at DESC LIMIT 50',
+            )
+            .all(readerPayload.email.toLowerCase());
+      res.json({ subscriptions: rows });
+      return;
+    }
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      res.status(400).json({ error: 'Subscriber email address is required to look up your subscription.' });
+      return;
+    }
+
+    if (code) {
+      const rows = db
+        .prepare(
+          'SELECT * FROM newspaper_subscriptions WHERE LOWER(subscriber_email) = ? AND UPPER(subscription_code) = ? ORDER BY created_at DESC LIMIT 10',
+        )
+        .all(email, code);
+      res.json({ subscriptions: rows });
+      return;
+    }
+
+    if (/^\d{4}$/.test(phoneLast4)) {
+      const allForEmail = db
+        .prepare('SELECT * FROM newspaper_subscriptions WHERE LOWER(subscriber_email) = ? ORDER BY created_at DESC LIMIT 50')
+        .all(email) as Array<{ subscriber_phone?: string }>;
+      const filtered = allForEmail.filter((row) => {
+        const digits = String(row.subscriber_phone || '').replace(/\D/g, '');
+        return digits.endsWith(phoneLast4);
+      });
+      res.json({ subscriptions: filtered });
+      return;
+    }
+
+    res.status(400).json({
+      error: 'Enter your Subscription Pass Code (MNP-SUB-...) or last 4 digits of your phone number along with email.',
+    });
+  });
+
+  app.patch('/api/subscriptions/status', (req, res) => {
+    const authHeader = req.headers.authorization || '';
+    const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const readerPayload = bearer ? verifyReaderToken(bearer) : null;
+
+    const rawBody = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    const code = String(rawBody.subscription_code || '').trim().toUpperCase();
+    const email = String(rawBody.email || readerPayload?.email || '').trim().toLowerCase();
+
+    if (!code) {
+      res.status(400).json({ error: 'Subscription code is required.' });
+      return;
+    }
+
+    const existing = db
+      .prepare('SELECT * FROM newspaper_subscriptions WHERE UPPER(subscription_code) = ? LIMIT 1')
+      .get(code) as
+      | {
+          id: string;
+          subscription_code: string;
+          subscriber_email: string;
+          delivery_type: SubscriptionDeliveryType;
+          delivery_address: string;
+          city_name: string;
+          pincode: string;
+          edition_language: 'all' | 'en' | 'hi';
+          edition_scope: 'all' | 'national' | 'international' | 'local';
+          city_slug: string;
+          status: SubscriptionStatus;
+        }
+      | undefined;
+
+    if (!existing) {
+      res.status(404).json({ error: 'Subscription pass not found.' });
+      return;
+    }
+
+    const emailMatches = Boolean(email && existing.subscriber_email.toLowerCase() === email);
+    const readerMatches = Boolean(
+      readerPayload && existing.subscriber_email.toLowerCase() === readerPayload.email.toLowerCase(),
+    );
+    if (!emailMatches && !readerMatches) {
+      res.status(403).json({ error: 'Subscriber email verification failed for this pass.' });
+      return;
+    }
+
+    if (existing.status === 'cancelled' || existing.status === 'expired') {
+      res.status(400).json({ error: `Cannot modify a subscription that is already ${existing.status}.` });
+      return;
+    }
+
+    const action = rawBody.action !== undefined ? String(rawBody.action).trim() : '';
+    let nextStatus: SubscriptionStatus = existing.status;
+    if (action) {
+      if (action === 'pause') nextStatus = 'paused';
+      else if (action === 'resume') nextStatus = 'active';
+      else if (action === 'cancel') nextStatus = 'cancelled';
+      else {
+        res.status(400).json({ error: 'Invalid subscription action (pause, resume, or cancel expected).' });
+        return;
+      }
+    }
+
+    const nextLang =
+      rawBody.edition_language === 'en' || rawBody.edition_language === 'hi' || rawBody.edition_language === 'all'
+        ? rawBody.edition_language
+        : existing.edition_language;
+    const rawScope = rawBody.edition_scope !== undefined ? String(rawBody.edition_scope).trim() : existing.edition_scope;
+    const nextScope = ['all', 'national', 'international', 'local'].includes(rawScope)
+      ? (rawScope as 'all' | 'national' | 'international' | 'local')
+      : existing.edition_scope;
+    const rawCitySlug =
+      rawBody.city_slug !== undefined ? String(rawBody.city_slug).trim().toLowerCase().slice(0, 80) : existing.city_slug;
+    const nextCitySlug = /^[a-z0-9_-]{0,80}$/.test(rawCitySlug) ? rawCitySlug : existing.city_slug;
+
+    const nextAddress =
+      rawBody.delivery_address !== undefined
+        ? String(rawBody.delivery_address).trim().slice(0, 400)
+        : existing.delivery_address;
+    const nextCity =
+      rawBody.city_name !== undefined ? String(rawBody.city_name).trim().slice(0, 100) : existing.city_name;
+    const nextPincode =
+      rawBody.pincode !== undefined ? String(rawBody.pincode).trim().slice(0, 10) : existing.pincode;
+
+    if (existing.delivery_type !== 'digital') {
+      if (nextAddress.length < 6 || nextCity.length < 2 || !/^\d{6}$/.test(nextPincode)) {
+        res.status(400).json({
+          error: 'Valid delivery address, city, and 6-digit PIN code are required for print subscriptions.',
+        });
+        return;
+      }
+    } else if (nextPincode && !/^\d{6}$/.test(nextPincode)) {
+      res.status(400).json({ error: 'PIN code must be 6 digits.' });
+      return;
+    }
+
+    db.prepare(`
+      UPDATE newspaper_subscriptions SET
+        status = ?,
+        delivery_address = ?,
+        city_name = ?,
+        pincode = ?,
+        edition_language = ?,
+        edition_scope = ?,
+        city_slug = ?,
+        updated_at = datetime('now')
+      WHERE id = ?
+    `).run(nextStatus, nextAddress, nextCity, nextPincode, nextLang, nextScope, nextCitySlug, existing.id);
+
+    const updated = db.prepare('SELECT * FROM newspaper_subscriptions WHERE id = ?').get(existing.id);
+    res.json({ ok: true, subscription: updated });
   });
 
   app.post('/api/analytics/event', (req, res) => {
@@ -3481,6 +3822,11 @@ ${itemsXml}
 
     const editions = (db.prepare('SELECT COUNT(*) as total FROM editions').get() as { total: number }).total;
     const adsActive = (db.prepare('SELECT COUNT(*) as total FROM ads WHERE active = 1').get() as { total: number }).total;
+    const newspaperSubscriptionsActive = (
+      db.prepare("SELECT COUNT(*) as total FROM newspaper_subscriptions WHERE status = 'active'").get() as {
+        total: number;
+      }
+    ).total;
     const contactsNew = (db.prepare("SELECT COUNT(*) as total FROM contacts WHERE status = 'new'").get() as { total: number }).total;
     const commentsPending = (db.prepare("SELECT COUNT(*) as total FROM comments WHERE status = 'pending'").get() as { total: number }).total;
     const subscribers = (db.prepare("SELECT COUNT(*) as total FROM newsletter_subscribers WHERE status = 'active'").get() as { total: number }).total;
@@ -3509,6 +3855,7 @@ ${itemsXml}
       stats,
       editions,
       adsActive,
+      newspaperSubscriptionsActive,
       contactsNew,
       commentsPending,
       subscribers,
@@ -4259,6 +4606,228 @@ ${itemsXml}
     const id = String(req.params.id || '');
     db.prepare('DELETE FROM ads WHERE id = ?').run(id);
     recordAdminAudit({ req, action: 'ad_delete', targetType: 'ad', targetId: id });
+    res.json({ ok: true });
+  });
+
+  // ---------------- ADMIN NEWSPAPER SUBSCRIPTIONS (PRINT & DIGITAL) ----------------
+
+  app.get('/api/admin/subscriptions', requireAdmin, (req, res) => {
+    const status = String(req.query.status || '').trim();
+    const deliveryType = String(req.query.delivery_type || '').trim();
+    const q = String(req.query.q || '').trim();
+
+    const conditions = ['1=1'];
+    const params: unknown[] = [];
+
+    if (status && status !== 'all') {
+      conditions.push('status = ?');
+      params.push(status);
+    }
+    if (deliveryType && deliveryType !== 'all') {
+      conditions.push('delivery_type = ?');
+      params.push(deliveryType);
+    }
+    if (q) {
+      conditions.push(
+        '(subscriber_name LIKE ? OR subscriber_email LIKE ? OR subscription_code LIKE ? OR city_name LIKE ? OR pincode LIKE ?)',
+      );
+      const pattern = `%${q}%`;
+      params.push(pattern, pattern, pattern, pattern, pattern);
+    }
+
+    const subscriptions = db
+      .prepare(`SELECT * FROM newspaper_subscriptions WHERE ${conditions.join(' AND ')} ORDER BY created_at DESC LIMIT 300`)
+      .all(...params);
+
+    const summary = db
+      .prepare(`
+        SELECT
+          COUNT(*) as totalCount,
+          SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) as activeTotal,
+          SUM(CASE WHEN status = 'active' AND delivery_type IN ('print', 'print_institutional') THEN 1 ELSE 0 END) as activePrint,
+          SUM(CASE WHEN status = 'active' AND delivery_type = 'digital' THEN 1 ELSE 0 END) as activeDigital,
+          SUM(CASE WHEN status = 'paused' THEN 1 ELSE 0 END) as pausedTotal,
+          COALESCE(SUM(CASE WHEN status != 'cancelled' THEN amount_inr ELSE 0 END), 0) as totalRevenueInr
+        FROM newspaper_subscriptions
+      `)
+      .get();
+
+    res.json({ subscriptions, summary });
+  });
+
+  app.post('/api/admin/subscriptions/sync', requireAdmin, (req: AuthenticatedRequest, res) => {
+    const incoming = Array.isArray(req.body?.subscriptions) ? req.body.subscriptions : [];
+    let synced = 0;
+
+    const upsert = db.prepare(`
+      INSERT INTO newspaper_subscriptions (
+        id, subscription_code, plan_id, plan_name, billing_cycle, delivery_type,
+        edition_language, edition_scope, city_slug,
+        subscriber_name, subscriber_email, subscriber_phone,
+        delivery_address, city_name, pincode,
+        amount_inr, payment_method, payment_summary, transaction_ref, status,
+        start_date, end_date
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'upi', ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        status = excluded.status,
+        delivery_address = excluded.delivery_address,
+        city_name = excluded.city_name,
+        pincode = excluded.pincode,
+        edition_language = excluded.edition_language,
+        edition_scope = excluded.edition_scope,
+        city_slug = excluded.city_slug,
+        start_date = excluded.start_date,
+        end_date = excluded.end_date,
+        updated_at = datetime('now')
+    `);
+
+    const tx = db.transaction((items: Record<string, unknown>[]) => {
+      for (const item of items.slice(0, 250)) {
+        const id = String(item?.id || '').trim();
+        const code = String(item?.subscription_code || '').trim().toUpperCase();
+        const planId = String(item?.plan_id || '').trim();
+        const billingCycle = String(item?.billing_cycle || '').trim();
+        const deliveryType = String(item?.delivery_type || '').trim();
+        const email = String(item?.subscriber_email || '').trim().toLowerCase().slice(0, 200);
+        const name = String(item?.subscriber_name || '').trim().slice(0, 120);
+        const phone = String(item?.subscriber_phone || '').trim().slice(0, 24);
+        const startDate = String(item?.start_date || '').trim();
+        const endDate = String(item?.end_date || '').trim();
+        const status = String(item?.status || 'active').trim();
+
+        if (!id || !/^[a-zA-Z0-9_-]{3,128}$/.test(id)) continue;
+        if (!/^MNP-SUB-[A-Z0-9]+$/.test(code)) continue;
+        if (!['digital_plus', 'print_daily', 'print_institutional'].includes(planId)) continue;
+        if (!['monthly', 'quarterly', 'annual'].includes(billingCycle)) continue;
+        if (!['digital', 'print', 'print_institutional'].includes(deliveryType)) continue;
+        if (!['active', 'paused', 'cancelled', 'expired'].includes(status)) continue;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) continue;
+        if (!name || !email || !phone) continue;
+
+        const planName = String(item?.plan_name || getSubscriptionPlan(planId as SubscriptionPlanId).name).slice(0, 120);
+        const editionLanguage = item?.edition_language === 'en' || item?.edition_language === 'hi' ? item.edition_language : 'all';
+        const rawScope = String(item?.edition_scope || 'all').trim();
+        const editionScope = ['all', 'national', 'international', 'local'].includes(rawScope) ? rawScope : 'all';
+        const citySlugRaw = String(item?.city_slug || '').trim().toLowerCase().slice(0, 80);
+        const citySlug = /^[a-z0-9_-]{0,80}$/.test(citySlugRaw) ? citySlugRaw : '';
+        const deliveryAddress = String(item?.delivery_address || '').trim().slice(0, 400);
+        const cityName = String(item?.city_name || '').trim().slice(0, 100);
+        const pincodeRaw = String(item?.pincode || '').trim();
+        const pincode = /^\d{6}$/.test(pincodeRaw) ? pincodeRaw : '';
+        const amountInr = Math.max(1, Math.min(50000, Math.floor(Number(item?.amount_inr || 49) || 49)));
+        const paymentSummary = String(item?.payment_summary || 'UPI Verified').slice(0, 180);
+        const transactionRef = String(item?.transaction_ref || code).slice(0, 40);
+
+        upsert.run(
+          id,
+          code,
+          planId,
+          planName,
+          billingCycle,
+          deliveryType,
+          editionLanguage,
+          editionScope,
+          citySlug,
+          name,
+          email,
+          phone,
+          deliveryAddress,
+          cityName,
+          pincode,
+          amountInr,
+          paymentSummary,
+          transactionRef,
+          status,
+          startDate,
+          endDate,
+        );
+        synced += 1;
+      }
+    });
+
+    tx(incoming);
+    res.json({
+      ok: true,
+      synced,
+      subscriptions: db.prepare('SELECT * FROM newspaper_subscriptions ORDER BY created_at DESC LIMIT 300').all(),
+    });
+  });
+
+  app.patch('/api/admin/subscriptions/:id', requireAdmin, (req: AuthenticatedRequest, res) => {
+    const id = String(req.params.id || '').trim();
+    const existing = db.prepare('SELECT * FROM newspaper_subscriptions WHERE id = ?').get(id) as
+      | Record<string, unknown>
+      | undefined;
+    if (!existing) {
+      res.status(404).json({ error: 'Subscription not found.' });
+      return;
+    }
+
+    const nextStatus = req.body?.status !== undefined ? String(req.body.status).trim() : String(existing.status);
+    if (!['active', 'paused', 'cancelled', 'expired'].includes(nextStatus)) {
+      res.status(400).json({ error: 'Invalid subscription status.' });
+      return;
+    }
+
+    const nextStart =
+      req.body?.start_date !== undefined ? String(req.body.start_date).trim() : String(existing.start_date);
+    const nextEnd = req.body?.end_date !== undefined ? String(req.body.end_date).trim() : String(existing.end_date);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nextStart) || !/^\d{4}-\d{2}-\d{2}$/.test(nextEnd)) {
+      res.status(400).json({ error: 'Start and end dates must use YYYY-MM-DD format.' });
+      return;
+    }
+
+    const nextLang =
+      req.body?.edition_language === 'en' || req.body?.edition_language === 'hi' || req.body?.edition_language === 'all'
+        ? req.body.edition_language
+        : existing.edition_language;
+    const rawScope =
+      req.body?.edition_scope !== undefined ? String(req.body.edition_scope).trim() : String(existing.edition_scope);
+    const nextScope = ['all', 'national', 'international', 'local'].includes(rawScope)
+      ? rawScope
+      : String(existing.edition_scope);
+    const rawCitySlug =
+      req.body?.city_slug !== undefined
+        ? String(req.body.city_slug).trim().toLowerCase().slice(0, 80)
+        : String(existing.city_slug || '');
+    const nextCitySlug = /^[a-z0-9_-]{0,80}$/.test(rawCitySlug) ? rawCitySlug : String(existing.city_slug || '');
+
+    const nextAddress =
+      req.body?.delivery_address !== undefined
+        ? String(req.body.delivery_address).trim().slice(0, 400)
+        : String(existing.delivery_address || '');
+    const nextCity =
+      req.body?.city_name !== undefined ? String(req.body.city_name).trim().slice(0, 100) : String(existing.city_name || '');
+    const nextPincode =
+      req.body?.pincode !== undefined ? String(req.body.pincode).trim().slice(0, 10) : String(existing.pincode || '');
+    if (nextPincode && !/^\d{6}$/.test(nextPincode)) {
+      res.status(400).json({ error: 'PIN code must be 6 digits.' });
+      return;
+    }
+
+    db.prepare(`
+      UPDATE newspaper_subscriptions SET
+        status = ?,
+        start_date = ?,
+        end_date = ?,
+        delivery_address = ?,
+        city_name = ?,
+        pincode = ?,
+        edition_language = ?,
+        edition_scope = ?,
+        city_slug = ?,
+        updated_at = datetime('now')
+      WHERE id = ?
+    `).run(nextStatus, nextStart, nextEnd, nextAddress, nextCity, nextPincode, nextLang, nextScope, nextCitySlug, id);
+
+    recordAdminAudit({ req, action: 'subscription_update', targetType: 'subscription', targetId: id, details: { status: nextStatus } });
+    res.json({ subscription: db.prepare('SELECT * FROM newspaper_subscriptions WHERE id = ?').get(id) });
+  });
+
+  app.delete('/api/admin/subscriptions/:id', requireAdmin, (req: AuthenticatedRequest, res) => {
+    const id = String(req.params.id || '');
+    db.prepare('DELETE FROM newspaper_subscriptions WHERE id = ?').run(id);
+    recordAdminAudit({ req, action: 'subscription_delete', targetType: 'subscription', targetId: id });
     res.json({ ok: true });
   });
 

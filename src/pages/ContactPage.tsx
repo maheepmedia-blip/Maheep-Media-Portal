@@ -198,7 +198,7 @@ export function ContactPage() {
 
               <div className="pt-2 border-t border-neutral-200 dark:border-neutral-800 space-y-2">
                 <p className="text-[11px] text-neutral-600 dark:text-neutral-400">
-                  Pay via क्रेडिट / डेबिट कार्ड, UPI, इंटरनेट बैंक, or वॉलेट and publish directly.
+                  Pay via UPI (QR Code / UPI ID) and publish directly.
                 </p>
                 <Link
                   to={`/advertise?slot=${encodeURIComponent(selectedSlot)}`}

@@ -1,17 +1,13 @@
 import {
-  Building2,
   Check,
   CheckCircle2,
   Copy,
-  CreditCard,
   ExternalLink,
   Megaphone,
   Printer,
   QrCode,
-  ShieldCheck,
   Smartphone,
   Upload,
-  Wallet,
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -32,48 +28,9 @@ import {
   getTodayIstDateString,
 } from '../constants/ads.ts';
 import { AD_LIMITS } from '../services/adsFirestore.ts';
-import type { AdOrderRecord, AdPaymentMethod, AdPlacement, Advertisement } from '../types/news.ts';
+import type { AdOrderRecord, AdPlacement, Advertisement } from '../types/news.ts';
 import { parseUploadResponse, prepareImageDataUrlForUpload } from '../utils/imageUpload.ts';
 import { trackGrowthEvent } from '../utils/utm.ts';
-
-const INDIAN_BANKS = [
-  'State Bank of India (SBI)',
-  'HDFC Bank',
-  'ICICI Bank',
-  'Axis Bank',
-  'Punjab National Bank (PNB)',
-  'Kotak Mahindra Bank',
-  'Bank of Baroda',
-  'Canara Bank',
-  'Union Bank of India',
-  'IndusInd Bank',
-];
-
-const DIGITAL_WALLETS = [
-  'Paytm Wallet',
-  'PhonePe Wallet',
-  'Amazon Pay',
-  'MobiKwik',
-  'Freecharge',
-];
-
-function detectCardNetwork(digits: string): string {
-  if (digits.startsWith('4')) return 'Visa';
-  if (/^5[1-5]/.test(digits) || /^2[2-7]/.test(digits)) return 'Mastercard';
-  if (/^(60|65|81|82|508)/.test(digits)) return 'RuPay';
-  return 'Card';
-}
-
-function formatCardInput(raw: string): string {
-  const digits = raw.replace(/\D/g, '').slice(0, 16);
-  return digits.replace(/(.{4})/g, '$1 ').trim();
-}
-
-function formatExpiryInput(raw: string): string {
-  const digits = raw.replace(/\D/g, '').slice(0, 4);
-  if (digits.length <= 2) return digits;
-  return `${digits.slice(0, 2)}/${digits.slice(2)}`;
-}
 
 export function AdvertisePage() {
   const [searchParams] = useSearchParams();
@@ -100,16 +57,9 @@ export function AdvertisePage() {
   const [endDate, setEndDate] = useState(defaultEndIst);
   const [uploading, setUploading] = useState(false);
 
-  // Payment Checkout State
-  const [paymentMethod, setPaymentMethod] = useState<AdPaymentMethod>('upi');
-  const [cardHolder, setCardHolder] = useState('');
-  const [cardDigitsFormatted, setCardDigitsFormatted] = useState('');
-  const [cardExpiry, setCardExpiry] = useState('');
-  const [cardCvv, setCardCvv] = useState('');
+  // Payment Checkout State (UPI Only)
+  const paymentMethod = 'upi' as const;
   const [upiId, setUpiId] = useState('');
-  const [bankName, setBankName] = useState(INDIAN_BANKS[0]);
-  const [walletProvider, setWalletProvider] = useState(DIGITAL_WALLETS[0]);
-  const [walletMobile, setWalletMobile] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -138,7 +88,6 @@ export function AdvertisePage() {
   }, [selectedSlotMeta.label, totalAmountInr]);
 
   useEffect(() => {
-    if (paymentMethod !== 'upi') return;
     let active = true;
     QRCode.toDataURL(upiPaymentUri, {
       width: 240,
@@ -155,7 +104,7 @@ export function AdvertisePage() {
     return () => {
       active = false;
     };
-  }, [paymentMethod, upiPaymentUri]);
+  }, [upiPaymentUri]);
 
   const handleCopyUpiAddress = async () => {
     try {
@@ -204,59 +153,14 @@ export function AdvertisePage() {
       return;
     }
 
-    let paymentDetails: Record<string, string> = {};
-
-    if (paymentMethod === 'card') {
-      const rawDigits = cardDigitsFormatted.replace(/\D/g, '');
-      if (cardHolder.trim().length < 2) {
-        setError('Please enter cardholder name.');
-        return;
-      }
-      if (rawDigits.length < 13 || rawDigits.length > 16) {
-        setError('Please enter a valid 16-digit credit or debit card number.');
-        return;
-      }
-      if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(cardExpiry.trim())) {
-        setError('Please enter valid expiry date in MM/YY format.');
-        return;
-      }
-      if (!/^\d{3,4}$/.test(cardCvv.trim())) {
-        setError('Please enter valid 3 or 4 digit CVV.');
-        return;
-      }
-      // Transmit only masked last-4 digits and card network (never raw PAN or CVV)
-      paymentDetails = {
-        card_holder: cardHolder.trim(),
-        card_last4: rawDigits.slice(-4),
-        card_expiry: cardExpiry.trim(),
-        card_network: detectCardNetwork(rawDigits),
-      };
-    } else if (paymentMethod === 'upi') {
-      const upiVal = upiId.trim();
-      const isValidUpiId = /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9.-]{2,32}$/.test(upiVal);
-      const isValidUtr = /^[a-zA-Z0-9]{8,30}$/.test(upiVal);
-      if (!isValidUpiId && !isValidUtr) {
-        setError('Please enter your UPI ID (e.g. yourname@okaxis) or the 12-digit UPI UTR / Transaction Ref after scanning the QR.');
-        return;
-      }
-      paymentDetails = isValidUtr ? { upi_utr: upiVal } : { upi_id: upiVal };
-    } else if (paymentMethod === 'netbanking') {
-      if (!bankName.trim()) {
-        setError('Please select a bank for इंटरनेट बैंक.');
-        return;
-      }
-      paymentDetails = { bank_name: bankName.trim() };
-    } else if (paymentMethod === 'wallet') {
-      const cleanWalletDigits = walletMobile.replace(/\D/g, '');
-      if (!walletProvider.trim()) {
-        setError('Please select a digital wallet provider.');
-        return;
-      }
-      paymentDetails = {
-        wallet_provider: walletProvider.trim(),
-        wallet_phone_last4: cleanWalletDigits.slice(-4),
-      };
+    const upiVal = upiId.trim();
+    const isValidUpiId = /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9.-]{2,32}$/.test(upiVal);
+    const isValidUtr = /^[a-zA-Z0-9]{8,30}$/.test(upiVal);
+    if (!isValidUpiId && !isValidUtr) {
+      setError('Please enter your UPI ID (e.g. yourname@okaxis) or the 12-digit UPI UTR / Transaction Ref after scanning the QR.');
+      return;
     }
+    const paymentDetails: Record<string, string> = isValidUtr ? { upi_utr: upiVal } : { upi_id: upiVal };
 
     setSubmitting(true);
     try {
@@ -294,8 +198,6 @@ export function AdvertisePage() {
         value_inr: Number(json.order?.total_amount_inr || totalAmountInr),
         transaction_id: String(json.order?.transaction_ref || ''),
       });
-      setCardDigitsFormatted('');
-      setCardCvv('');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {
       setError('Unable to connect to the booking server. Please try again.');
@@ -317,7 +219,7 @@ export function AdvertisePage() {
     <PublicLayout>
       <SeoHead
         title="Advertise on Maheep E-Paper — ₹200/Day | Maheep News Portal"
-        description="Book website banners and E-Paper broadsheet ads (front, quarter, half, full page) for ₹200/day with instant UPI QR, card, netbanking & wallet checkout."
+        description="Book website banners and E-Paper broadsheet ads (front, quarter, half, full page) for ₹200/day with instant UPI QR and UPI ID checkout."
         canonicalPath="/advertise"
         keywords="advertise epaper india, maheep epaper advertisement, broadsheet ad booking, 200 rupees per day ad, newspaper advertising india"
         breadcrumbs={[
@@ -356,7 +258,7 @@ export function AdvertisePage() {
             </h1>
             <p className="text-sm text-neutral-600 dark:text-neutral-400 max-w-3xl">
               Book any placement slot — Website banners, E-Paper Reader Banner, or Digital Broadsheet Front, Quarter, Half &amp; Full Page — at a flat transparent rate of{' '}
-              <strong className="text-[#00652E] dark:text-[#4ade80]">₹{DAILY_AD_RATE_INR} per day</strong>. Complete payment using क्रेडिट / डेबिट कार्ड, UPI, इंटरनेट बैंक, or वॉलेट to publish immediately.
+              <strong className="text-[#00652E] dark:text-[#4ade80]">₹{DAILY_AD_RATE_INR} per day</strong>. Complete payment using UPI (QR Code or UPI ID) to publish immediately.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
@@ -711,7 +613,7 @@ export function AdvertisePage() {
                     2. Payment &amp; Instant Publish
                   </h2>
                   <p className="text-xs text-neutral-500 mt-0.5">
-                    Select a payment option to activate your campaign
+                    Pay via UPI QR Code or UPI ID to activate your campaign immediately
                   </p>
                 </div>
 
@@ -741,123 +643,36 @@ export function AdvertisePage() {
                   </div>
                 </div>
 
-                {/* Exact 4 Payment Options */}
+                {/* UPI Payment Option */}
                 <div className="space-y-2.5">
                   <div className="text-xs font-bold uppercase tracking-wider text-neutral-700 dark:text-neutral-300">
-                    Choose Payment Option · भुगतान विकल्प चुनें
+                    Payment Method · भुगतान विकल्प
                   </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5" role="radiogroup" aria-label="Payment Options">
-                    {AD_PAYMENT_OPTIONS.map((opt) => {
-                      const active = paymentMethod === opt.id;
-                      const Icon =
-                        opt.id === 'card'
-                          ? CreditCard
-                          : opt.id === 'upi'
-                            ? Smartphone
-                            : opt.id === 'netbanking'
-                              ? Building2
-                              : Wallet;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          onClick={() => {
-                            setPaymentMethod(opt.id);
-                            setError('');
-                          }}
-                          className={`text-left p-3 rounded-sm border transition-all flex items-start gap-2.5 ${
-                            active
-                              ? 'border-[#00652E] bg-[#EAF5E5]/70 dark:bg-[#00451F]/40 ring-1 ring-[#00652E]'
-                              : 'border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 hover:border-[#00652E]/60'
-                          }`}
-                        >
-                          <Icon
-                            className={`w-4 h-4 shrink-0 mt-0.5 ${
-                              active ? 'text-[#00652E] dark:text-[#4ade80]' : 'text-neutral-500'
-                            }`}
-                          />
-                          <div className="min-w-0">
-                            <div className="text-xs font-bold text-neutral-950 dark:text-white leading-snug">
-                              {opt.label}
-                            </div>
-                            <div className="text-[10px] text-neutral-500 dark:text-neutral-400 leading-tight mt-0.5">
-                              {opt.englishSubtitle}
-                            </div>
+                  {AD_PAYMENT_OPTIONS.map((opt) => (
+                    <div
+                      key={opt.id}
+                      className="p-3 rounded-sm border border-[#00652E] bg-[#EAF5E5]/70 dark:bg-[#00451F]/40 ring-1 ring-[#00652E] flex items-center justify-between gap-2.5"
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <Smartphone className="w-4 h-4 shrink-0 mt-0.5 text-[#00652E] dark:text-[#4ade80]" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-neutral-950 dark:text-white leading-snug">
+                            {opt.label}
                           </div>
-                        </button>
-                      );
-                    })}
-                  </div>
+                          <div className="text-[10px] text-neutral-600 dark:text-neutral-300 leading-tight mt-0.5">
+                            {opt.englishSubtitle}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded-sm bg-[#00652E] text-white text-[10px] font-bold uppercase tracking-wider shrink-0">
+                        Active
+                      </span>
+                    </div>
+                  ))}
                 </div>
 
-                {/* Method-Specific Payment Details */}
+                {/* UPI QR & Verification Box */}
                 <div className="p-4 rounded-sm border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-950 space-y-3">
-                  {paymentMethod === 'card' && (
-                    <>
-                      <div className="text-xs font-bold text-neutral-800 dark:text-neutral-200">
-                        क्रेडिट / डेबिट कार्ड विवरण (Credit / Debit Card)
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold mb-1">Cardholder Name *</label>
-                        <input
-                          type="text"
-                          value={cardHolder}
-                          onChange={(e) => setCardHolder(e.target.value)}
-                          placeholder="Name printed on card"
-                          autoComplete="cc-name"
-                          className="w-full px-3 py-2 text-xs rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold mb-1">Card Number *</label>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          value={cardDigitsFormatted}
-                          onChange={(e) => setCardDigitsFormatted(formatCardInput(e.target.value))}
-                          placeholder="4532 •••• •••• 1234"
-                          autoComplete="cc-number"
-                          className="w-full px-3 py-2 text-xs font-mono-tabular rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900"
-                        />
-                      </div>
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-[11px] font-semibold mb-1">Expiry (MM/YY) *</label>
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            value={cardExpiry}
-                            onChange={(e) => setCardExpiry(formatExpiryInput(e.target.value))}
-                            placeholder="08/29"
-                            autoComplete="cc-exp"
-                            className="w-full px-3 py-2 text-xs font-mono-tabular rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-semibold mb-1">CVV *</label>
-                          <input
-                            type="password"
-                            inputMode="numeric"
-                            maxLength={4}
-                            value={cardCvv}
-                            onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                            placeholder="•••"
-                            autoComplete="cc-csc"
-                            className="w-full px-3 py-2 text-xs font-mono-tabular rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900"
-                          />
-                        </div>
-                      </div>
-                      <p className="text-[10px] text-neutral-500 flex items-center gap-1">
-                        <ShieldCheck className="w-3.5 h-3.5 text-[#00652E] shrink-0" />
-                        Only masked last-4 digits are recorded on your receipt; full card number &amp; CVV are never stored.
-                      </p>
-                    </>
-                  )}
-
-                  {paymentMethod === 'upi' && (
                     <div className="space-y-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div className="text-xs font-bold text-neutral-800 dark:text-neutral-200 flex items-center gap-1.5">
@@ -947,61 +762,6 @@ export function AdvertisePage() {
                         ))}
                       </div>
                     </div>
-                  )}
-
-                  {paymentMethod === 'netbanking' && (
-                    <>
-                      <div className="text-xs font-bold text-neutral-800 dark:text-neutral-200">
-                        इंटरनेट बैंक (Internet Banking)
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold mb-1">Select Your Bank *</label>
-                        <select
-                          value={bankName}
-                          onChange={(e) => setBankName(e.target.value)}
-                          className="w-full px-3 py-2 text-xs rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900"
-                        >
-                          {INDIAN_BANKS.map((bank) => (
-                            <option key={bank} value={bank}>
-                              {bank}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </>
-                  )}
-
-                  {paymentMethod === 'wallet' && (
-                    <>
-                      <div className="text-xs font-bold text-neutral-800 dark:text-neutral-200">
-                        वॉलेट (Digital Wallet)
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold mb-1">Select Wallet Provider *</label>
-                        <select
-                          value={walletProvider}
-                          onChange={(e) => setWalletProvider(e.target.value)}
-                          className="w-full px-3 py-2 text-xs rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900"
-                        >
-                          {DIGITAL_WALLETS.map((w) => (
-                            <option key={w} value={w}>
-                              {w}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-semibold mb-1">Linked Mobile Number (Optional)</label>
-                        <input
-                          type="tel"
-                          value={walletMobile}
-                          onChange={(e) => setWalletMobile(e.target.value)}
-                          placeholder="+91 98XXXXXXXX"
-                          className="w-full px-3 py-2 text-xs font-mono-tabular rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900"
-                        />
-                      </div>
-                    </>
-                  )}
                 </div>
 
                 <button

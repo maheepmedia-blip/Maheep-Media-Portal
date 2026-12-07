@@ -253,6 +253,38 @@ export interface AdOrderRecord {
   created_at: string;
 }
 
+export type SubscriptionPlanId = 'digital_plus' | 'print_daily' | 'print_institutional';
+export type SubscriptionBillingCycle = 'monthly' | 'quarterly' | 'annual';
+export type SubscriptionDeliveryType = 'digital' | 'print' | 'print_institutional';
+export type SubscriptionStatus = 'active' | 'paused' | 'cancelled' | 'expired';
+
+export interface NewspaperSubscription {
+  id: string;
+  subscription_code: string;
+  plan_id: SubscriptionPlanId;
+  plan_name: string;
+  billing_cycle: SubscriptionBillingCycle;
+  delivery_type: SubscriptionDeliveryType;
+  edition_language: 'all' | 'en' | 'hi';
+  edition_scope: 'all' | 'national' | 'international' | 'local';
+  city_slug: string;
+  subscriber_name: string;
+  subscriber_email: string;
+  subscriber_phone: string;
+  delivery_address: string;
+  city_name: string;
+  pincode: string;
+  amount_inr: number;
+  payment_method: 'upi';
+  payment_summary: string;
+  transaction_ref: string;
+  status: SubscriptionStatus;
+  start_date: string;
+  end_date: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface BackupEntry {
   filename: string;
   sizeBytes: number;

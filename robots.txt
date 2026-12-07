@@ -3,14 +3,65 @@
 
 User-agent: *
 Allow: /
+Allow: /subscribe
+Allow: /epaper
+Allow: /sitemap_index.xml
+Allow: /sitemap.xml
+Allow: /sitemap-news.xml
+Allow: /sitemap-epaper.xml
+Allow: /api/home
+Allow: /api/articles
+Allow: /api/editions
+Allow: /api/epaper/
+Allow: /api/states
+Allow: /api/cities
+Allow: /api/guides
+Allow: /api/categories
+Allow: /api/media/
+Disallow: /admin
+Disallow: /api/admin
+Disallow: /api/reader
+
+User-agent: Googlebot
+Allow: /
+Disallow: /admin
+Disallow: /api/admin
+Disallow: /api/reader
+
+User-agent: Googlebot-Mobile
+Allow: /
 Disallow: /admin
 Disallow: /api/admin
 Disallow: /api/reader
 
 User-agent: Google-InspectionTool
 Allow: /
+Allow: /epaper
+Allow: /subscribe
+Allow: /national
+Allow: /states
+Allow: /business-sports
+Allow: /guides
+Allow: /briefing
+Allow: /timelines
+Allow: /authors
+Allow: /advertise
+Allow: /contact
+Allow: /search
+Allow: /api/home
+Allow: /api/articles
+Allow: /api/editions
+Allow: /api/epaper/
+Allow: /api/states
+Allow: /api/cities
+Allow: /api/guides
+Allow: /api/categories
+Allow: /api/media/
 Disallow: /admin
 Disallow: /api/admin
 Disallow: /api/reader
 
 Sitemap: https://maheep-media-portal.onrender.com/sitemap_index.xml
+Sitemap: https://maheep-media-portal.onrender.com/sitemap.xml
+Sitemap: https://maheep-media-portal.onrender.com/sitemap-news.xml
+Sitemap: https://maheep-media-portal.onrender.com/sitemap-epaper.xml

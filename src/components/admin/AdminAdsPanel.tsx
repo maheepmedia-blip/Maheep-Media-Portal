@@ -821,7 +821,7 @@ export function AdminAdsPanel({ token, ads, onRefresh }: AdminAdsPanelProps) {
         <div className="px-5 py-3.5 border-b border-neutral-200 dark:border-neutral-800 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold">Public Desk Paid Ad Bookings ({paidOrders.length})</h3>
           <span className="text-xs text-neutral-500">
-            Self-service bookings paid via क्रेडिट / डेबिट कार्ड, UPI, इंटरनेट बैंक, or वॉलेट (₹{DAILY_AD_RATE_INR}/day)
+            Self-service bookings paid via UPI (₹{DAILY_AD_RATE_INR}/day)
           </span>
         </div>
         {paidOrders.length === 0 ? (

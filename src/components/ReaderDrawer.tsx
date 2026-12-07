@@ -705,6 +705,18 @@ export function ReaderDrawer() {
                 </div>
               )}
 
+              <Link
+                to="/subscribe?tab=manage"
+                onClick={() => setReaderDrawerOpen(false)}
+                className="flex items-center justify-between px-3 py-2.5 rounded-lg border border-[#00652E]/30 bg-[#EAF5E5]/60 dark:bg-[#00451F]/25 text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <BookOpen className="w-3.5 h-3.5" />
+                  Newspaper Subscriptions &amp; Delivery Pass
+                </span>
+                <span>→</span>
+              </Link>
+
               <div className="flex border-b border-neutral-200 dark:border-neutral-800 text-xs font-semibold gap-3 overflow-x-auto">
                 <button
                   type="button"

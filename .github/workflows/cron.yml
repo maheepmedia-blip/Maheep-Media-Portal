@@ -26,8 +26,8 @@ on:
           - weekly_report
           - cleanup_weekly
   schedule:
-    # Every 30 minutes: RSS collection + scheduled article publish/unpublish + failed retry
-    - cron: '*/30 * * * *'
+    # Every 10 minutes: keep Render service warm so /robots.txt never serves sleep-mode "Disallow: /"
+    - cron: '*/10 * * * *'
     # Hourly (at :05): advisory AI quality audit on pending articles
     - cron: '5 * * * *'
     # Daily 06:00 AM IST (00:30 UTC): Generate E-Paper edition
@@ -40,6 +40,20 @@ on:
     - cron: '30 2 * * 0'
 
 jobs:
+  keepalive-robots:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Warm Render services & verify robots.txt
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+        run: |
+          for URL in "${APP_URL:-https://maheep-media-portal.onrender.com}" "https://maheep-media-portal.onrender.com" "https://maheep-media-news.onrender.com"; do
+            BASE="${URL%/}"
+            [ -z "$BASE" ] && continue
+            curl -sS --max-time 60 "$BASE/api/health" >/dev/null || true
+            curl -sS --max-time 20 "$BASE/robots.txt" | head -n 5 || true
+          done
+
   trigger-cron:
     runs-on: ubuntu-latest
     steps:
@@ -52,7 +66,7 @@ jobs:
         run: |
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             echo "jobs=$INPUT_JOB" >> "$GITHUB_OUTPUT"
-          elif [ "$CRON_EXPR" = "*/30 * * * *" ]; then
+          elif [ "$CRON_EXPR" = "*/10 * * * *" ]; then
             echo "jobs=publish_scheduled rss_collect rss_retry_failed email_retry" >> "$GITHUB_OUTPUT"
           elif [ "$CRON_EXPR" = "5 * * * *" ]; then
             echo "jobs=ai_audit_pending" >> "$GITHUB_OUTPUT"

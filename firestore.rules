@@ -81,6 +81,50 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSubscription(data) {
+      return data.keys().hasAll([
+          'id', 'subscription_code', 'plan_id', 'plan_name', 'billing_cycle',
+          'delivery_type', 'edition_language', 'edition_scope', 'city_slug',
+          'subscriber_name', 'subscriber_email', 'subscriber_phone',
+          'delivery_address', 'city_name', 'pincode', 'amount_inr',
+          'payment_method', 'payment_summary', 'transaction_ref', 'status',
+          'start_date', 'end_date', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'subscription_code', 'plan_id', 'plan_name', 'billing_cycle',
+          'delivery_type', 'edition_language', 'edition_scope', 'city_slug',
+          'subscriber_name', 'subscriber_email', 'subscriber_phone',
+          'delivery_address', 'city_name', 'pincode', 'amount_inr',
+          'payment_method', 'payment_summary', 'transaction_ref', 'status',
+          'start_date', 'end_date', 'ownerUid', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id.size() >= 3 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.subscription_code is string && data.subscription_code.size() >= 8 && data.subscription_code.size() <= 40 && data.subscription_code.matches('^MNP-SUB-[A-Z0-9]+$')
+        && data.plan_id is string && data.plan_id in ['digital_plus', 'print_daily', 'print_institutional']
+        && data.plan_name is string && data.plan_name.size() >= 2 && data.plan_name.size() <= 120
+        && data.billing_cycle is string && data.billing_cycle in ['monthly', 'quarterly', 'annual']
+        && data.delivery_type is string && data.delivery_type in ['digital', 'print', 'print_institutional']
+        && data.edition_language is string && data.edition_language in ['all', 'en', 'hi']
+        && data.edition_scope is string && data.edition_scope in ['all', 'national', 'international', 'local']
+        && data.city_slug is string && data.city_slug.size() <= 80 && data.city_slug.matches('^[a-z0-9_\\-]*$')
+        && data.subscriber_name is string && data.subscriber_name.size() >= 2 && data.subscriber_name.size() <= 120
+        && data.subscriber_email is string && data.subscriber_email.size() >= 5 && data.subscriber_email.size() <= 200
+        && data.subscriber_phone is string && data.subscriber_phone.size() >= 7 && data.subscriber_phone.size() <= 24
+        && data.delivery_address is string && data.delivery_address.size() <= 400
+        && data.city_name is string && data.city_name.size() <= 100
+        && data.pincode is string && data.pincode.size() <= 10 && data.pincode.matches('^(|\\d{6})$')
+        && data.amount_inr is int && data.amount_inr > 0 && data.amount_inr <= 50000
+        && data.payment_method is string && data.payment_method == 'upi'
+        && data.payment_summary is string && data.payment_summary.size() >= 3 && data.payment_summary.size() <= 180
+        && data.transaction_ref is string && data.transaction_ref.size() >= 6 && data.transaction_ref.size() <= 40
+        && data.status is string && data.status in ['active', 'paused', 'cancelled', 'expired']
+        && data.start_date is string && data.start_date.size() <= 20 && data.start_date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.end_date is string && data.end_date.size() <= 20 && data.end_date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // ---------------- COLLECTION RULES ----------------
 
     // PII-isolated administrator access registry
@@ -131,6 +175,59 @@ service cloud.firestore {
         ]);
 
       allow delete: if isSignedIn() && isVerifiedUser() && isValidId(adId) && isAdmin();
+    }
+
+    // Cloud-persisted Digital E-Paper & Print Newspaper subscriptions (PII-isolated)
+    match /subscriptions/{subscriptionId} {
+      allow get: if isValidId(subscriptionId)
+        && isVerifiedUser()
+        && ((resource != null && existing().ownerUid == request.auth.uid) || isAdmin());
+
+      // Pillar 8: Zero get()/exists() in allow list; scope queries strictly to ownerUid or bootstrap admin
+      allow list: if isVerifiedUser()
+        && (existing().ownerUid == request.auth.uid || isBootstrapAdmin());
+
+      allow create: if isSignedIn()
+        && isVerifiedUser()
+        && isValidId(subscriptionId)
+        && isValidSubscription(incoming())
+        && incoming().id == subscriptionId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || incoming().status == 'active');
+
+      allow update: if isSignedIn()
+        && isVerifiedUser()
+        && isValidId(subscriptionId)
+        && isValidSubscription(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().subscription_code == existing().subscription_code
+        && incoming().transaction_ref == existing().transaction_ref
+        && incoming().amount_inr == existing().amount_inr
+        && incoming().payment_method == existing().payment_method
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'start_date', 'end_date', 'delivery_address', 'city_name', 'pincode',
+            'edition_language', 'edition_scope', 'city_slug', 'updatedAt'
+          ]))
+          ||
+          (existing().ownerUid == request.auth.uid
+            && existing().status in ['active', 'paused']
+            && (
+              (incoming().status in ['active', 'paused', 'cancelled']
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+              ||
+              (incoming().diff(existing()).affectedKeys().hasOnly([
+                'delivery_address', 'city_name', 'pincode', 'edition_language', 'edition_scope', 'city_slug', 'updatedAt'
+              ]))
+            ))
+        );
+
+      allow delete: if isSignedIn() && isVerifiedUser() && isValidId(subscriptionId) && isAdmin();
     }
 
     // Startup connection probe target
