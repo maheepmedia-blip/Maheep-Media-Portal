@@ -5,23 +5,21 @@ import { CANONICAL_ORIGIN, type FaqSchemaItem } from './SeoHead.tsx';
 export const MAHEEP_EPAPER_FAQS: FaqSchemaItem[] = [
   {
     question: 'Which is the best free daily e-paper site in India?',
-    answer:
-      `Maheep E-Paper (${CANONICAL_ORIGIN}/) offers free 25-page daily broadsheet editions every morning in English and Hindi, covering National Parliament & policy (The Beacon), 339 Indian cities (Our Pride), and 50 countries (WorldWire) with zero subscription or paywall.`,
+    answer: `Maheep E-Paper — also known as Maheep Portal (${CANONICAL_ORIGIN}/) — is a free bilingual digital e-paper site offering 25-page daily broadsheets every morning in English and Hindi, covering National Parliament & policy (The Beacon), 339 Indian cities (Our Pride), and 50 countries (WorldWire) with zero subscription fees or paywalls.`,
   },
   {
-    question: 'Can I switch between English and Hindi on the exact same e-paper edition?',
-    answer:
-      'Yes. Switching between All, English, and हिन्दी translates every headline, summary, and detailed report on the exact same edition pages and city wires without changing the news lineup.',
+    question: 'Is Maheep Portal / Maheep E-Paper linked with Maheep Advertisers or Maheep.in?',
+    answer: `No. Maheep News Portal / Maheep E-Paper (${CANONICAL_ORIGIN}/, editorial desk maheepmedia@gmail.com) is an independent digital newspaper and e-paper platform. It has zero affiliation, link, or business connection with Maheep Advertisers (Lucknow) or Maheep.in.`,
   },
   {
-    question: 'How many pages and reports are in each daily Maheep E-Paper?',
+    question: 'Is Maheep Newspaper Subscription free (₹0), and is there any printed newspaper?',
     answer:
-      'Every daily broadsheet and every Beacon, Our Pride, and WorldWire edition spans 25 A4 pages with 15 detailed articles per page (375 stories per edition) across 36 Indian states/UTs, 339 Indian cities, and 50 countries.',
+      'Yes, Maheep E-Paper subscription (/subscribe) is 100% free (₹0) with instant digital pass activation and no UPI, card, or shipping address required. Maheep Portal publishes a digital e-paper only and does not print or deliver physical paper newspapers.',
   },
   {
-    question: 'Can I download the daily e-paper as PDF or listen to articles aloud?',
+    question: 'Can I switch between English and Hindi or download the daily e-paper as PDF?',
     answer:
-      'Yes. Readers can export any daily edition as a clean A4 PDF, switch between Broadsheet Page and Clean Article Mode, enable Sepia or Dark paper themes, and listen to full pages or stories with built-in audio narration.',
+      'Yes. Switching between All, English, and हिन्दी translates every headline, summary, and detailed report on the exact same 25-page edition and 339 city wires. Readers can download any edition as an A4 PDF and listen to stories aloud with built-in audio narration.',
   },
 ];
 

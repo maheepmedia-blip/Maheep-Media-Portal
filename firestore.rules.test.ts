@@ -145,12 +145,12 @@ export const DIRTY_DOZEN_CASES: SecurityTestCase[] = [
   },
   {
     id: 'DD-14',
-    name: 'Verified subscriber attempts financial field tampering (amount_inr) on subscription update',
+    name: 'Verified subscriber attempts immutable field tampering (amount_inr/payment_method) on subscription update',
     actor: 'verified_reader',
     collectionPath: 'subscriptions',
     docId: 'sub-own-14',
     operation: 'update',
-    payload: { amount_inr: 1, payment_method: 'upi' },
+    payload: { amount_inr: 100, payment_method: 'free' },
     expected: 'PERMISSION_DENIED',
   },
 ];

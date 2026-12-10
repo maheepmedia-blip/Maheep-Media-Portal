@@ -5,30 +5,25 @@ import {
   Check,
   CheckCircle2,
   Cloud,
-  Copy,
-  Home,
   MapPin,
   Newspaper,
   PauseCircle,
   PlayCircle,
   Printer,
-  QrCode,
   Search,
-  Smartphone,
-  Truck,
+  Sparkles,
   XCircle,
 } from 'lucide-react';
-import QRCode from 'qrcode';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { AeoFaqSection, MAHEEP_EPAPER_FAQS } from '../components/AeoFaqSection.tsx';
 import { PublicLayout } from '../components/PublicLayout.tsx';
 import { CANONICAL_ORIGIN, SeoHead } from '../components/SeoHead.tsx';
-import { MERCHANT_UPI_ID, MERCHANT_UPI_NAME, addDaysToIsoDate, getTodayIstDateString } from '../constants/ads.ts';
+import { addDaysToIsoDate, getTodayIstDateString } from '../constants/ads.ts';
 import {
   BILLING_CYCLE_META,
   SUBSCRIPTION_PLANS,
   computeSubscriptionEndDate,
-  getSubscriptionAmountInr,
   getSubscriptionPlan,
 } from '../constants/subscriptions.ts';
 import { usePortal } from '../context/PortalContext.tsx';
@@ -36,7 +31,7 @@ import { auth, signInReaderWithGoogle } from '../firebase.ts';
 import {
   fetchMySubscriptionsFromFirestore,
   saveSubscriptionToFirestore,
-  updateSubscriptionDeliveryInFirestore,
+  updateSubscriptionPreferencesInFirestore,
   updateSubscriptionStatusInFirestore,
 } from '../services/subscriptionsFirestore.ts';
 import type {
@@ -53,21 +48,22 @@ export function SubscribePage() {
   const initialTab = searchParams.get('tab') === 'manage' ? 'manage' : 'checkout';
   const [activeView, setActiveView] = useState<'checkout' | 'manage'>(initialTab);
 
-  // Plan & Billing State
+  // Plan & Pass Duration State (Always ₹0 Free)
   const initialPlanParam = searchParams.get('plan');
   const [planId, setPlanId] = useState<SubscriptionPlanId>(
-    initialPlanParam === 'digital_plus' || initialPlanParam === 'print_daily' || initialPlanParam === 'print_institutional'
+    initialPlanParam === 'digital_daily' || initialPlanParam === 'digital_plus' || initialPlanParam === 'digital_study'
       ? initialPlanParam
-      : 'print_daily',
+      : 'digital_plus',
   );
-  const [billingCycle, setBillingCycle] = useState<SubscriptionBillingCycle>('monthly');
+  const [billingCycle, setBillingCycle] = useState<SubscriptionBillingCycle>('annual');
 
-  // Edition & Delivery Preferences
+  // Edition & City Preferences
   const todayIst = useMemo(() => getTodayIstDateString(), []);
   const maxStartIst = useMemo(() => addDaysToIsoDate(todayIst, 90), [todayIst]);
   const [editionLanguage, setEditionLanguage] = useState<'all' | 'en' | 'hi'>('all');
   const [editionScope, setEditionScope] = useState<'all' | 'national' | 'international' | 'local'>('all');
   const [citySlug, setCitySlug] = useState('');
+  const [cityName, setCityName] = useState('');
   const [cityQuery, setCityQuery] = useState('');
   const [startDate, setStartDate] = useState(todayIst);
 
@@ -75,14 +71,6 @@ export function SubscribePage() {
   const [subscriberName, setSubscriberName] = useState(() => readerUser?.name || '');
   const [subscriberEmail, setSubscriberEmail] = useState(() => readerUser?.email || '');
   const [subscriberPhone, setSubscriberPhone] = useState('');
-  const [deliveryAddress, setDeliveryAddress] = useState('');
-  const [cityName, setCityName] = useState('');
-  const [pincode, setPincode] = useState('');
-
-  // UPI Payment State
-  const [upiRef, setUpiRef] = useState('');
-  const [upiQrDataUrl, setUpiQrDataUrl] = useState('');
-  const [copiedUpi, setCopiedUpi] = useState(false);
 
   // Submission & Pass State
   const [submitting, setSubmitting] = useState(false);
@@ -100,9 +88,10 @@ export function SubscribePage() {
   const [manageError, setManageError] = useState('');
   const [manageNotice, setManageNotice] = useState('');
   const [editingPassId, setEditingPassId] = useState<string | null>(null);
-  const [editAddress, setEditAddress] = useState('');
+  const [editLang, setEditLang] = useState<'all' | 'en' | 'hi'>('all');
+  const [editScope, setEditScope] = useState<'all' | 'national' | 'international' | 'local'>('all');
+  const [editCitySlug, setEditCitySlug] = useState('');
   const [editCityName, setEditCityName] = useState('');
-  const [editPincode, setEditPincode] = useState('');
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (user) => setFirebaseUser(user));
@@ -119,7 +108,6 @@ export function SubscribePage() {
 
   const selectedPlan = useMemo(() => getSubscriptionPlan(planId), [planId]);
   const selectedCycleMeta = BILLING_CYCLE_META[billingCycle];
-  const totalAmountInr = useMemo(() => getSubscriptionAmountInr(planId, billingCycle), [planId, billingCycle]);
   const computedEndDate = useMemo(() => computeSubscriptionEndDate(startDate, billingCycle), [startDate, billingCycle]);
 
   const filteredCities = useMemo(() => {
@@ -130,46 +118,6 @@ export function SubscribePage() {
       .filter((c) => c.name.toLowerCase().includes(q) || (c.state_name || '').toLowerCase().includes(q))
       .slice(0, 40);
   }, [cities, cityQuery]);
-
-  const upiPaymentUri = useMemo(() => {
-    const params = new URLSearchParams({
-      pa: MERCHANT_UPI_ID,
-      pn: MERCHANT_UPI_NAME,
-      cu: 'INR',
-      am: String(totalAmountInr),
-      tn: `Maheep ${selectedPlan.name} (${selectedCycleMeta.shortLabel})`.slice(0, 60),
-    });
-    return `upi://pay?${params.toString()}`;
-  }, [selectedPlan.name, selectedCycleMeta.shortLabel, totalAmountInr]);
-
-  useEffect(() => {
-    let active = true;
-    QRCode.toDataURL(upiPaymentUri, {
-      width: 240,
-      margin: 1,
-      errorCorrectionLevel: 'M',
-      color: { dark: '#000000', light: '#ffffff' },
-    })
-      .then((url) => {
-        if (active) setUpiQrDataUrl(url);
-      })
-      .catch(() => {
-        if (active) setUpiQrDataUrl('');
-      });
-    return () => {
-      active = false;
-    };
-  }, [upiPaymentUri]);
-
-  const handleCopyUpiAddress = async () => {
-    try {
-      await navigator.clipboard.writeText(MERCHANT_UPI_ID);
-      setCopiedUpi(true);
-      setTimeout(() => setCopiedUpi(false), 2000);
-    } catch {
-      // Ignore clipboard unavailability
-    }
-  };
 
   const switchTab = (next: 'checkout' | 'manage') => {
     setActiveView(next);
@@ -251,33 +199,8 @@ export function SubscribePage() {
     e.preventDefault();
     setError('');
     setCloudSavingNotice('');
-
-    const upiVal = upiRef.trim();
-    const isValidUpiId = /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9.-]{2,32}$/.test(upiVal);
-    const isValidUtr = /^[a-zA-Z0-9]{8,30}$/.test(upiVal);
-    if (!isValidUpiId && !isValidUtr) {
-      setError('Please enter your UPI ID (e.g. yourname@okaxis) or the 12-digit UPI UTR / Transaction Ref after scanning the QR.');
-      return;
-    }
-
-    if (selectedPlan.requiresAddress) {
-      if (deliveryAddress.trim().length < 6) {
-        setError('Please enter your complete street/house delivery address for Print Newspaper delivery.');
-        return;
-      }
-      if (cityName.trim().length < 2) {
-        setError('Please enter your delivery city or town name.');
-        return;
-      }
-      if (!/^\d{6}$/.test(pincode.trim())) {
-        setError('Please enter a valid 6-digit Indian postal PIN code.');
-        return;
-      }
-    }
-
-    const paymentDetails: Record<string, string> = isValidUtr ? { upi_utr: upiVal } : { upi_id: upiVal };
-
     setSubmitting(true);
+
     try {
       const res = await fetch('/api/subscriptions/checkout', {
         method: 'POST',
@@ -288,20 +211,17 @@ export function SubscribePage() {
           edition_language: editionLanguage,
           edition_scope: editionScope,
           city_slug: citySlug,
+          city_name: cityName,
           subscriber_name: subscriberName,
           subscriber_email: subscriberEmail,
           subscriber_phone: subscriberPhone,
-          delivery_address: deliveryAddress,
-          city_name: cityName,
-          pincode,
           start_date: startDate,
-          payment_method: 'upi',
-          payment_details: paymentDetails,
+          payment_method: 'free',
         }),
       });
       const json = await res.json();
       if (!res.ok) {
-        setError(json.error || 'Could not complete newspaper subscription.');
+        setError(json.error || 'Could not activate your free digital E-Paper subscription.');
         return;
       }
       const createdSub = json.subscription as NewspaperSubscription;
@@ -312,9 +232,9 @@ export function SubscribePage() {
       if (auth.currentUser && auth.currentUser.emailVerified) {
         try {
           await saveSubscriptionToFirestore(createdSub);
-          setCloudSavingNotice('Your Subscriber Pass has also been backed up to Cloud Firestore under your Google account.');
+          setCloudSavingNotice('Your Free Digital Pass has also been backed up to Cloud Firestore under your Google account.');
         } catch {
-          // Non-fatal if Firestore save hits transient issue; SQLite record is authoritative
+          // Non-fatal if Cloud backup faces transient issue; SQLite record is saved
         }
       }
 
@@ -323,7 +243,7 @@ export function SubscribePage() {
         category_slug: planId,
         language: editionLanguage,
         cta_variant: billingCycle,
-        value_inr: createdSub.amount_inr,
+        value_inr: 0,
         transaction_id: createdSub.transaction_ref,
       });
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -352,10 +272,7 @@ export function SubscribePage() {
     }
   };
 
-  const handlePassAction = async (
-    sub: NewspaperSubscription,
-    action: 'pause' | 'resume' | 'cancel',
-  ) => {
+  const handlePassAction = async (sub: NewspaperSubscription, action: 'pause' | 'resume' | 'cancel') => {
     if (action === 'cancel' && !window.confirm(`Cancel subscription ${sub.subscription_code}? This cannot be undone.`)) {
       return;
     }
@@ -395,7 +312,7 @@ export function SubscribePage() {
     }
   };
 
-  const handleSaveAddressEdit = async (sub: NewspaperSubscription) => {
+  const handleSavePreferencesEdit = async (sub: NewspaperSubscription) => {
     setManageError('');
     setManageNotice('');
     try {
@@ -407,58 +324,67 @@ export function SubscribePage() {
         body: JSON.stringify({
           subscription_code: sub.subscription_code,
           email: lookupEmail.trim() || sub.subscriber_email,
-          delivery_address: editAddress,
+          edition_language: editLang,
+          edition_scope: editScope,
+          city_slug: editCitySlug,
           city_name: editCityName,
-          pincode: editPincode,
         }),
       });
       const json = await res.json();
       if (!res.ok) {
-        setManageError(json.error || 'Could not update delivery address.');
+        setManageError(json.error || 'Could not update edition preferences.');
         return;
       }
       const updated = json.subscription as NewspaperSubscription;
       setMySubscriptions((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
       if (auth.currentUser && auth.currentUser.emailVerified) {
-        void updateSubscriptionDeliveryInFirestore(updated.id, {
-          delivery_address: updated.delivery_address,
+        void updateSubscriptionPreferencesInFirestore(updated.id, {
           city_name: updated.city_name,
-          pincode: updated.pincode,
           edition_language: updated.edition_language,
           edition_scope: updated.edition_scope,
           city_slug: updated.city_slug,
         }).catch(() => {});
       }
       setEditingPassId(null);
-      setManageNotice(`Updated doorstep delivery details for ${updated.subscription_code}.`);
+      setManageNotice(`Updated E-Paper edition preferences for ${updated.subscription_code}.`);
     } catch {
-      setManageError('Failed to save delivery details.');
+      setManageError('Failed to save edition preferences.');
     }
   };
-
-  const isPrintPlan = selectedPlan.requiresAddress;
 
   return (
     <PublicLayout>
       <SeoHead
-        title="Newspaper Subscription — Print & Digital E-Paper | Maheep News Portal"
-        description="Subscribe to Maheep Newspaper Print Home Delivery (₹149/mo) or Digital E-Paper Plus (₹49/mo) in English & Hindi via instant UPI QR checkout."
+        title="Free Digital Newspaper Subscription — Best E-Paper Site | Maheep E-Paper"
+        description="Subscribe free (₹0 forever) to Maheep E-Paper, India's best e-paper site: daily 25-page English & Hindi digital broadsheets across 339 cities and 50 countries with instant A4 PDF downloads. 100% digital e-paper — no fees, no physical printing."
         canonicalPath="/subscribe"
-        keywords="newspaper subscription india, maheep newspaper subscription, hindi newspaper home delivery, digital epaper subscription, subscribe maheep epaper"
+        keywords="free newspaper subscription, best epaper site, free epaper subscription india, maheep epaper subscribe, maheep portal epaper, hindi epaper free subscription, english daily epaper free"
         breadcrumbs={[
           { name: 'Home', path: '/' },
-          { name: 'Newspaper Subscription', path: '/subscribe' },
+          { name: 'Best E-Paper Site', path: '/epaper' },
+          { name: 'Free Digital Subscription', path: '/subscribe' },
         ]}
+        faqItems={MAHEEP_EPAPER_FAQS}
         jsonLd={{
           '@context': 'https://schema.org',
           '@type': 'Service',
-          name: 'Maheep Newspaper Print & Digital Subscription',
+          name: 'Maheep E-Paper Free Digital Newspaper Subscription',
+          description:
+            '100% free (₹0) daily digital E-Paper subscription in English and Hindi across 25 pages, 339 Indian cities, and 50 countries. Independent digital e-paper portal; not affiliated with Maheep Advertisers or Maheep.in.',
           provider: {
             '@type': 'NewsMediaOrganization',
             name: 'Maheep News Portal',
+            alternateName: ['Maheep Portal', 'Maheep E-Paper'],
             url: `${CANONICAL_ORIGIN}/`,
           },
           areaServed: 'IN',
+          isAccessibleForFree: true,
+          offers: {
+            '@type': 'Offer',
+            name: 'Free Digital E-Paper Pass',
+            price: '0',
+            priceCurrency: 'INR',
+          },
         }}
       />
 
@@ -467,15 +393,18 @@ export function SubscribePage() {
         <div className="border-b-2 border-neutral-900 dark:border-neutral-200 pb-5 flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.12em] text-[#00652E] dark:text-[#4ade80]">
-              <Newspaper className="w-4 h-4" />
-              <span>Circulation &amp; Subscriber Desk · समाचार पत्र सदस्यता डेस्क</span>
+              <Newspaper className="w-4 h-4 shrink-0" />
+              <span>100% Free Digital Reader Desk · निःशुल्क ई-पेपर सदस्यता</span>
             </div>
             <h1 className="font-editorial text-3xl sm:text-4xl font-bold text-neutral-950 dark:text-white">
-              Maheep Daily Newspaper Subscription
+              Free Digital E-Paper Subscription (₹0)
             </h1>
             <p className="text-sm text-neutral-600 dark:text-neutral-400 max-w-3xl">
-              Get daily morning <strong>Print Home Delivery</strong> across India or upgrade to{' '}
-              <strong>Digital E-Paper Plus</strong> with 6:00 AM IST A4 PDF inbox delivery, ad-free reading, and full 365-day broadsheet archives. Quick UPI QR checkout.
+              Activate your free Maheep Portal E-Paper pass with zero fees forever. Enjoy instant 6:00 AM IST access to our{' '}
+              <strong>25-page daily broadsheet (375 stories/edition)</strong>, unlimited A4 PDF downloads, English &amp; हिन्दी translation, and local editions across 339 cities.{' '}
+              <span className="text-neutral-800 dark:text-neutral-200 font-medium">
+                Digital E-Paper only — no physical newspaper printing.
+              </span>
             </p>
           </div>
 
@@ -483,24 +412,24 @@ export function SubscribePage() {
             <button
               type="button"
               onClick={() => switchTab('checkout')}
-              className={`px-4 py-2.5 whitespace-nowrap transition-colors ${
+              className={`px-4 py-2.5 whitespace-nowrap shrink-0 transition-colors ${
                 activeView === 'checkout'
                   ? 'bg-[#00652E] text-white'
                   : 'text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800'
               }`}
             >
-              Subscribe Now
+              Activate Free Pass (₹0)
             </button>
             <button
               type="button"
               onClick={() => switchTab('manage')}
-              className={`px-4 py-2.5 whitespace-nowrap transition-colors border-l border-neutral-300 dark:border-neutral-700 ${
+              className={`px-4 py-2.5 whitespace-nowrap shrink-0 transition-colors border-l border-neutral-300 dark:border-neutral-700 ${
                 activeView === 'manage'
                   ? 'bg-[#00652E] text-white'
                   : 'text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800'
               }`}
             >
-              My Subscription Pass
+              My Free Pass
             </button>
           </div>
         </div>
@@ -511,7 +440,7 @@ export function SubscribePage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="font-editorial text-xl font-bold text-neutral-950 dark:text-white">
-                    Find &amp; Manage Your Subscriber Pass
+                    Find &amp; Manage Your Digital E-Paper Pass
                   </h2>
                   <p className="text-xs text-neutral-600 dark:text-neutral-400 mt-0.5">
                     Look up using your Subscriber Pass Code (<code className="font-mono-tabular">MNP-SUB-…</code>) or last 4 digits of your phone number.
@@ -521,7 +450,7 @@ export function SubscribePage() {
                   <button
                     type="button"
                     onClick={() => setReaderDrawerOpen(true)}
-                    className="px-3 py-1.5 rounded-sm border border-[#00652E] text-[#00652E] dark:text-[#4ade80] text-xs font-semibold hover:bg-[#EAF5E5] dark:hover:bg-[#00451F]/30 whitespace-nowrap"
+                    className="px-3 py-1.5 rounded-sm border border-[#00652E] text-[#00652E] dark:text-[#4ade80] text-xs font-semibold hover:bg-[#EAF5E5] dark:hover:bg-[#00451F]/30 whitespace-nowrap shrink-0"
                   >
                     Sign In to Auto-Load Passes
                   </button>
@@ -565,16 +494,16 @@ export function SubscribePage() {
                   <button
                     type="submit"
                     disabled={lookupLoading}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-sm bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-sm bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold disabled:opacity-60 whitespace-nowrap shrink-0"
                   >
                     <Search className="w-3.5 h-3.5" />
-                    {lookupLoading ? 'Searching...' : 'Find Subscription Pass'}
+                    {lookupLoading ? 'Searching...' : 'Find My Free Pass'}
                   </button>
                   {(readerToken || firebaseUser?.emailVerified) && (
                     <button
                       type="button"
                       onClick={() => void loadAuthenticatedPasses()}
-                      className="px-3 py-2 rounded-sm border border-neutral-300 dark:border-neutral-700 text-xs font-semibold"
+                      className="px-3 py-2 rounded-sm border border-neutral-300 dark:border-neutral-700 text-xs font-semibold whitespace-nowrap shrink-0"
                     >
                       Refresh My Passes
                     </button>
@@ -613,11 +542,11 @@ export function SubscribePage() {
                             {sub.plan_name}
                           </h3>
                           <p className="text-xs text-neutral-500 mt-0.5 font-mono-tabular">
-                            {sub.billing_cycle.toUpperCase()} · {sub.start_date} → {sub.end_date} · ₹{sub.amount_inr.toLocaleString('en-IN')}
+                            {BILLING_CYCLE_META[sub.billing_cycle]?.shortLabel || sub.billing_cycle} · {sub.start_date} → {sub.end_date} · ₹0 (Free Digital Pass)
                           </p>
                         </div>
                         <span
-                          className={`px-2.5 py-1 rounded-sm text-xs font-bold uppercase tracking-wider ${
+                          className={`px-2.5 py-1 rounded-sm text-xs font-bold uppercase tracking-wider whitespace-nowrap shrink-0 ${
                             sub.status === 'active'
                               ? 'bg-[#EAF5E5] text-[#00652E] dark:bg-[#00451F]/60 dark:text-[#4ade80]'
                               : sub.status === 'paused'
@@ -640,60 +569,74 @@ export function SubscribePage() {
                           <div className="font-semibold uppercase">
                             {sub.edition_language === 'all' ? 'All Languages' : sub.edition_language} · {sub.edition_scope}
                           </div>
-                          {sub.city_slug && <div className="text-neutral-500">Bureau: {sub.city_slug}</div>}
+                          {(sub.city_name || sub.city_slug) && (
+                            <div className="text-neutral-500">Local City: {sub.city_name || sub.city_slug}</div>
+                          )}
                         </div>
                         <div>
-                          <div className="text-neutral-500">Fulfillment</div>
-                          <div className="font-semibold">
-                            {sub.delivery_type === 'digital' ? 'Digital E-Paper Plus' : 'Print Doorstep + Digital'}
+                          <div className="text-neutral-500">Access Format</div>
+                          <div className="font-semibold text-[#00652E] dark:text-[#4ade80]">
+                            100% Digital E-Paper · ₹0 Free
                           </div>
-                          {sub.delivery_address && (
-                            <div className="text-neutral-600 dark:text-neutral-400">
-                              {sub.delivery_address}, {sub.city_name} — {sub.pincode}
-                            </div>
-                          )}
+                          <div className="text-neutral-500">25 Pages · PDF &amp; Audio Included</div>
                         </div>
                       </div>
 
-                      {isEditing && sub.delivery_type !== 'digital' && (
+                      {isEditing && (
                         <div className="p-4 rounded-sm border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-neutral-950 space-y-3">
-                          <div className="text-xs font-bold">Update Doorstep Delivery Address</div>
+                          <div className="text-xs font-bold">Customize Digital E-Paper Edition Preferences</div>
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                            <input
-                              type="text"
-                              value={editAddress}
-                              onChange={(e) => setEditAddress(e.target.value)}
-                              placeholder="House / Street / Landmark"
-                              className="sm:col-span-3 px-3 py-2 text-xs rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900"
-                            />
-                            <input
-                              type="text"
-                              value={editCityName}
-                              onChange={(e) => setEditCityName(e.target.value)}
-                              placeholder="City / Town"
-                              className="sm:col-span-2 px-3 py-2 text-xs rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900"
-                            />
-                            <input
-                              type="text"
-                              maxLength={6}
-                              value={editPincode}
-                              onChange={(e) => setEditPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                              placeholder="6-digit PIN"
-                              className="px-3 py-2 text-xs font-mono-tabular rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900"
-                            />
+                            <select
+                              value={editLang}
+                              onChange={(e) => setEditLang(e.target.value as 'all' | 'en' | 'hi')}
+                              className="px-3 py-2 text-xs rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900"
+                            >
+                              <option value="all">All (English &amp; हिन्दी)</option>
+                              <option value="en">English Edition</option>
+                              <option value="hi">Hindi Edition (हिन्दी)</option>
+                            </select>
+                            <select
+                              value={editScope}
+                              onChange={(e) =>
+                                setEditScope(e.target.value as 'all' | 'national' | 'international' | 'local')
+                              }
+                              className="px-3 py-2 text-xs rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900"
+                            >
+                              <option value="all">Full 25-Page Broadsheet</option>
+                              <option value="national">The Beacon · National</option>
+                              <option value="local">Our Pride · Local City</option>
+                              <option value="international">WorldWire · International</option>
+                            </select>
+                            <select
+                              value={editCitySlug}
+                              onChange={(e) => {
+                                const slug = e.target.value;
+                                setEditCitySlug(slug);
+                                const match = cities.find((c) => c.slug === slug);
+                                setEditCityName(match ? match.name.replace(' (town)', '') : '');
+                              }}
+                              className="px-3 py-2 text-xs rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900"
+                            >
+                              <option value="">All India / National Default</option>
+                              {cities.slice(0, 60).map((c) => (
+                                <option key={c.slug} value={c.slug}>
+                                  {c.name.replace(' (town)', '')} ({c.state_name})
+                                </option>
+                              ))}
+                            </select>
                           </div>
                           <div className="flex gap-2">
                             <button
                               type="button"
-                              onClick={() => void handleSaveAddressEdit(sub)}
-                              className="px-3 py-1.5 rounded-sm bg-[#00652E] text-white text-xs font-semibold"
+                              onClick={() => void handleSavePreferencesEdit(sub)}
+                              className="px-3 py-1.5 rounded-sm bg-[#00652E] text-white text-xs font-semibold whitespace-nowrap shrink-0"
                             >
-                              Save Address
+                              Save Preferences
                             </button>
                             <button
                               type="button"
                               onClick={() => setEditingPassId(null)}
-                              className="px-3 py-1.5 rounded-sm border border-neutral-300 dark:border-neutral-700 text-xs"
+                              className="px-3 py-1.5 rounded-sm border border-neutral-300 dark:border-neutral-700 text-xs whitespace-nowrap shrink-0"
                             >
                               Cancel
                             </button>
@@ -704,23 +647,28 @@ export function SubscribePage() {
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-neutral-100 dark:border-neutral-800">
                         <div className="flex flex-wrap gap-2">
                           <Link
-                            to="/epaper"
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-[#00652E] text-white text-xs font-semibold"
+                            to={
+                              sub.city_slug
+                                ? `/epaper?section=our-pride&city=${encodeURIComponent(sub.city_slug)}`
+                                : '/epaper'
+                            }
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-[#00652E] text-white text-xs font-semibold whitespace-nowrap shrink-0"
                           >
                             <BookOpen className="w-3.5 h-3.5" /> Open Today&apos;s E-Paper
                           </Link>
-                          {canModify && sub.delivery_type !== 'digital' && !isEditing && (
+                          {canModify && !isEditing && (
                             <button
                               type="button"
                               onClick={() => {
                                 setEditingPassId(sub.id);
-                                setEditAddress(sub.delivery_address);
+                                setEditLang(sub.edition_language);
+                                setEditScope(sub.edition_scope);
+                                setEditCitySlug(sub.city_slug);
                                 setEditCityName(sub.city_name);
-                                setEditPincode(sub.pincode);
                               }}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-sm border border-neutral-300 dark:border-neutral-700 text-xs font-semibold"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-sm border border-neutral-300 dark:border-neutral-700 text-xs font-semibold whitespace-nowrap shrink-0"
                             >
-                              <MapPin className="w-3.5 h-3.5" /> Change Address
+                              <MapPin className="w-3.5 h-3.5" /> Change City / Edition
                             </button>
                           )}
                         </div>
@@ -731,23 +679,23 @@ export function SubscribePage() {
                               <button
                                 type="button"
                                 onClick={() => void handlePassAction(sub, 'pause')}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-sm border border-amber-400 text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30"
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-sm border border-amber-400 text-amber-800 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/30 whitespace-nowrap shrink-0"
                               >
-                                <PauseCircle className="w-3.5 h-3.5" /> Pause Delivery
+                                <PauseCircle className="w-3.5 h-3.5" /> Pause Alerts
                               </button>
                             ) : (
                               <button
                                 type="button"
                                 onClick={() => void handlePassAction(sub, 'resume')}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-sm border border-[#00652E] text-[#00652E] dark:text-[#4ade80] hover:bg-[#EAF5E5] dark:hover:bg-[#00451F]/30"
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-sm border border-[#00652E] text-[#00652E] dark:text-[#4ade80] hover:bg-[#EAF5E5] dark:hover:bg-[#00451F]/30 whitespace-nowrap shrink-0"
                               >
-                                <PlayCircle className="w-3.5 h-3.5" /> Resume Delivery
+                                <PlayCircle className="w-3.5 h-3.5" /> Resume Pass
                               </button>
                             )}
                             <button
                               type="button"
                               onClick={() => void handlePassAction(sub, 'cancel')}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-sm text-[#DF2525] hover:underline"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-sm text-[#DF2525] hover:underline whitespace-nowrap shrink-0"
                             >
                               <XCircle className="w-3.5 h-3.5" /> Cancel
                             </button>
@@ -767,13 +715,13 @@ export function SubscribePage() {
                 <CheckCircle2 className="w-7 h-7 text-[#00652E] dark:text-[#4ade80] shrink-0 mt-0.5" />
                 <div>
                   <div className="text-xs font-bold uppercase tracking-wider text-[#00652E] dark:text-[#4ade80]">
-                    Subscription Activated · Print &amp; Digital Subscriber Pass
+                    Activated · Free Digital E-Paper Subscriber Pass (₹0)
                   </div>
                   <h2 className="font-editorial text-2xl font-bold text-neutral-950 dark:text-white mt-0.5">
                     {receipt.plan_name}
                   </h2>
                   <p className="text-xs text-neutral-600 dark:text-neutral-400 mt-1 font-mono-tabular">
-                    Subscriber Pass: <strong>{receipt.subscription_code}</strong> · Receipt Ref:{' '}
+                    Pass Code: <strong>{receipt.subscription_code}</strong> · Pass Ref:{' '}
                     <strong>{receipt.transaction_ref}</strong>
                   </p>
                 </div>
@@ -781,9 +729,9 @@ export function SubscribePage() {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm border border-neutral-300 dark:border-neutral-700 text-xs font-semibold hover:border-[#00652E] no-print"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm border border-neutral-300 dark:border-neutral-700 text-xs font-semibold hover:border-[#00652E] no-print whitespace-nowrap shrink-0"
               >
-                <Printer className="w-3.5 h-3.5" /> Print Subscriber Pass
+                <Printer className="w-3.5 h-3.5" /> Save Pass PDF
               </button>
             </div>
 
@@ -803,22 +751,14 @@ export function SubscribePage() {
                 </div>
               </div>
               <div>
-                <div className="text-neutral-500">Delivery &amp; Edition</div>
-                <div className="font-bold text-sm mt-0.5">
-                  {receipt.delivery_type === 'digital' ? 'Digital E-Paper Plus' : 'Print Home Delivery + Digital'}
-                </div>
+                <div className="text-neutral-500">Digital Edition Preferences</div>
+                <div className="font-bold text-sm mt-0.5">100% Digital E-Paper Broadsheet</div>
                 <div className="text-neutral-600 dark:text-neutral-400 uppercase">
-                  {receipt.edition_language === 'all' ? 'All Languages' : receipt.edition_language} · {receipt.edition_scope}
+                  {receipt.edition_language === 'all' ? 'All Languages' : receipt.edition_language} ·{' '}
+                  {receipt.edition_scope}
+                  {receipt.city_name ? ` · ${receipt.city_name}` : ''}
                 </div>
               </div>
-              {receipt.delivery_address && (
-                <div className="sm:col-span-2">
-                  <div className="text-neutral-500">Morning Newspaper Delivery Address</div>
-                  <div className="font-semibold text-sm mt-0.5">
-                    {receipt.delivery_address}, {receipt.city_name} — {receipt.pincode}
-                  </div>
-                </div>
-              )}
               <div>
                 <div className="text-neutral-500">Validity Period (IST)</div>
                 <div className="font-mono-tabular font-bold text-sm mt-0.5">
@@ -826,9 +766,9 @@ export function SubscribePage() {
                 </div>
               </div>
               <div>
-                <div className="text-neutral-500">Total Paid (UPI)</div>
+                <div className="text-neutral-500">Subscription Fee</div>
                 <div className="font-mono-tabular font-bold text-lg text-[#00652E] dark:text-[#4ade80] mt-0.5">
-                  ₹{receipt.amount_inr.toLocaleString('en-IN')}
+                  ₹0 (100% Free Forever)
                 </div>
                 <div className="text-neutral-500">{receipt.payment_summary}</div>
               </div>
@@ -840,7 +780,7 @@ export function SubscribePage() {
                   <button
                     type="button"
                     onClick={() => void handleSaveReceiptToGoogleCloud()}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm border border-[#00652E] text-[#00652E] dark:text-[#4ade80] text-xs font-semibold hover:bg-[#EAF5E5] dark:hover:bg-[#00451F]/30"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm border border-[#00652E] text-[#00652E] dark:text-[#4ade80] text-xs font-semibold hover:bg-[#EAF5E5] dark:hover:bg-[#00451F]/30 whitespace-nowrap shrink-0"
                   >
                     <Cloud className="w-3.5 h-3.5" /> Save Pass to Google Account
                   </button>
@@ -851,14 +791,18 @@ export function SubscribePage() {
                     switchTab('manage');
                     void handleManualLookup({ preventDefault: () => {} } as React.FormEvent);
                   }}
-                  className="px-4 py-2 rounded-sm border border-neutral-300 dark:border-neutral-700 text-xs font-semibold"
+                  className="px-4 py-2 rounded-sm border border-neutral-300 dark:border-neutral-700 text-xs font-semibold whitespace-nowrap shrink-0"
                 >
-                  Manage My Subscription
+                  Manage My Pass
                 </button>
               </div>
               <Link
-                to="/epaper"
-                className="px-4 py-2 rounded-sm bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold"
+                to={
+                  receipt.city_slug
+                    ? `/epaper?section=our-pride&city=${encodeURIComponent(receipt.city_slug)}`
+                    : '/epaper'
+                }
+                className="px-4 py-2 rounded-sm bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold whitespace-nowrap shrink-0"
               >
                 Read Today&apos;s E-Paper →
               </Link>
@@ -872,22 +816,22 @@ export function SubscribePage() {
               </div>
             )}
 
-            {/* Billing Cycle Segmented Control & Plan Selector */}
+            {/* Free Pass Duration & Plan Selector */}
             <section className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h2 className="font-editorial text-xl font-bold text-neutral-950 dark:text-white">
-                    1. Choose Subscription Plan &amp; Billing Duration
+                    1. Choose Your Free Digital E-Paper Plan (₹0)
                   </h2>
                   <p className="text-xs text-neutral-500">
-                    All online reading remains free; subscribe for doorstep print newspaper delivery or ad-free PDF inbox passes.
+                    All Maheep E-Paper passes are 100% free — no payment card, no UPI charge, and zero physical newspaper printing.
                   </p>
                 </div>
 
                 <div
                   role="group"
-                  aria-label="Billing cycle"
-                  className="inline-flex rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 overflow-hidden text-xs font-semibold"
+                  aria-label="Pass validity duration"
+                  className="inline-flex rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900 overflow-hidden text-xs font-semibold shrink-0"
                 >
                   {(['monthly', 'quarterly', 'annual'] as const).map((cycleKey) => {
                     const meta = BILLING_CYCLE_META[cycleKey];
@@ -897,7 +841,7 @@ export function SubscribePage() {
                         key={cycleKey}
                         type="button"
                         onClick={() => setBillingCycle(cycleKey)}
-                        className={`px-3.5 py-2 whitespace-nowrap transition-colors ${
+                        className={`px-3.5 py-2 whitespace-nowrap shrink-0 transition-colors ${
                           cycleKey !== 'monthly' ? 'border-l border-neutral-300 dark:border-neutral-700' : ''
                         } ${
                           active
@@ -906,11 +850,6 @@ export function SubscribePage() {
                         }`}
                       >
                         {meta.shortLabel}
-                        {meta.savingsNote && (
-                          <span className={`ml-1.5 text-[10px] ${active ? 'text-[#fde047]' : 'text-[#00652E] dark:text-[#4ade80]'}`}>
-                            {meta.savingsNote}
-                          </span>
-                        )}
                       </button>
                     );
                   })}
@@ -920,7 +859,6 @@ export function SubscribePage() {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 {SUBSCRIPTION_PLANS.map((plan) => {
                   const selected = plan.id === planId;
-                  const price = plan.pricesInr[billingCycle];
                   return (
                     <button
                       key={plan.id}
@@ -935,10 +873,10 @@ export function SubscribePage() {
                       <div className="space-y-2.5">
                         <div className="flex items-center justify-between gap-2 text-xs font-bold uppercase tracking-wider text-[#00652E] dark:text-[#4ade80]">
                           <span className="inline-flex items-center gap-1.5">
-                            {plan.requiresAddress ? <Truck className="w-3.5 h-3.5" /> : <BookOpen className="w-3.5 h-3.5" />}
+                            <BookOpen className="w-3.5 h-3.5 shrink-0" />
                             {plan.badge}
                           </span>
-                          <span>{plan.requiresAddress ? 'Print + Digital' : 'Digital Only'}</span>
+                          <span className="whitespace-nowrap shrink-0">Digital Only</span>
                         </div>
                         <div>
                           <h3 className="font-editorial text-xl font-bold text-neutral-950 dark:text-white">
@@ -961,19 +899,19 @@ export function SubscribePage() {
 
                       <div className="pt-3 border-t border-neutral-200 dark:border-neutral-800 flex items-baseline justify-between">
                         <div>
-                          <span className="font-mono-tabular text-2xl font-bold text-neutral-950 dark:text-white">
-                            ₹{price.toLocaleString('en-IN')}
+                          <span className="font-mono-tabular text-2xl font-bold text-[#00652E] dark:text-[#4ade80]">
+                            ₹0 Free
                           </span>
-                          <span className="text-xs text-neutral-500 ml-1">
+                          <span className="text-xs text-neutral-500 ml-1.5">
                             / {selectedCycleMeta.shortLabel} ({selectedCycleMeta.days}d)
                           </span>
                         </div>
                         <span
-                          className={`text-xs font-semibold ${
+                          className={`text-xs font-semibold whitespace-nowrap shrink-0 ${
                             selected ? 'text-[#00652E] dark:text-[#4ade80]' : 'text-neutral-500'
                           }`}
                         >
-                          {selected ? 'Selected' : 'Choose Plan'}
+                          {selected ? 'Selected' : 'Select Plan'}
                         </span>
                       </div>
                     </button>
@@ -982,19 +920,21 @@ export function SubscribePage() {
               </div>
             </section>
 
-            {/* Checkout Grid */}
+            {/* Activation Grid */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              {/* Left Column: Subscriber & Delivery Details */}
+              {/* Left Column: Reader Details & Digital Edition Preferences */}
               <div className="lg:col-span-7 space-y-6">
                 <section className="border border-neutral-200 dark:border-neutral-800 rounded-sm bg-white dark:bg-neutral-900 p-5 sm:p-6 space-y-4">
                   <div className="flex items-center justify-between gap-2 border-b border-neutral-100 dark:border-neutral-800 pb-3">
-                    <h2 className="font-editorial text-lg font-bold">2. Subscriber &amp; Edition Preferences</h2>
-                    <span className="text-xs text-neutral-500">{selectedPlan.name}</span>
+                    <h2 className="font-editorial text-lg font-bold">2. Subscriber &amp; Digital Edition Preferences</h2>
+                    <span className="text-xs text-[#00652E] dark:text-[#4ade80] font-semibold">
+                      {selectedPlan.name}
+                    </span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
-                      <label className="block text-xs font-semibold mb-1">Full Name / Organization *</label>
+                      <label className="block text-xs font-semibold mb-1">Full Name *</label>
                       <input
                         type="text"
                         required
@@ -1020,7 +960,9 @@ export function SubscribePage() {
                       />
                     </div>
                     <div className="sm:col-span-2">
-                      <label className="block text-xs font-semibold mb-1">Email Address (for Digital Pass &amp; Receipt) *</label>
+                      <label className="block text-xs font-semibold mb-1">
+                        Email Address (for Instant Digital E-Paper Pass) *
+                      </label>
                       <input
                         type="email"
                         required
@@ -1093,7 +1035,7 @@ export function SubscribePage() {
                           const slug = e.target.value;
                           setCitySlug(slug);
                           const match = cities.find((c) => c.slug === slug);
-                          if (match && !cityName) setCityName(match.name.replace(' (town)', ''));
+                          setCityName(match ? match.name.replace(' (town)', '') : '');
                         }}
                         className="px-3 py-2 text-xs rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950"
                       >
@@ -1108,99 +1050,51 @@ export function SubscribePage() {
                   </div>
                 </section>
 
-                {/* Doorstep Delivery Address (for Print Plans) */}
-                {isPrintPlan && (
-                  <section className="border border-neutral-200 dark:border-neutral-800 rounded-sm bg-[#FCFBF8] dark:bg-neutral-900 p-5 sm:p-6 space-y-4">
-                    <div className="flex items-center gap-2 border-b border-neutral-200 dark:border-neutral-800 pb-3">
-                      <Home className="w-4 h-4 text-[#00652E] dark:text-[#4ade80]" />
-                      <h2 className="font-editorial text-lg font-bold">
-                        3. Morning Doorstep Print Delivery Address
-                      </h2>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                      <div className="sm:col-span-3">
-                        <label className="block text-xs font-semibold mb-1">
-                          House / Flat No., Building, Street &amp; Landmark *
-                        </label>
-                        <textarea
-                          rows={2}
-                          required={isPrintPlan}
-                          maxLength={400}
-                          value={deliveryAddress}
-                          onChange={(e) => setDeliveryAddress(e.target.value)}
-                          placeholder="e.g. B-42 Sector 14, Near Central Park, Main Road"
-                          className="w-full px-3 py-2 text-sm rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950"
-                        />
-                      </div>
-                      <div className="sm:col-span-2">
-                        <label className="block text-xs font-semibold mb-1">City / Town *</label>
-                        <input
-                          type="text"
-                          required={isPrintPlan}
-                          maxLength={100}
-                          value={cityName}
-                          onChange={(e) => setCityName(e.target.value)}
-                          placeholder="e.g. New Delhi, Bhopal, Jaipur"
-                          className="w-full px-3 py-2 text-sm rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold mb-1">6-Digit PIN Code *</label>
-                        <input
-                          type="text"
-                          required={isPrintPlan}
-                          maxLength={6}
-                          inputMode="numeric"
-                          value={pincode}
-                          onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                          placeholder="e.g. 110001"
-                          className="w-full px-3 py-2 text-sm font-mono-tabular rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950"
-                        />
-                      </div>
-                    </div>
-                  </section>
-                )}
-
                 <div className="text-xs text-neutral-500 flex flex-wrap items-center justify-between gap-2 px-1">
-                  <span>Looking only for free morning headline alerts?</span>
+                  <span>Questions about our digital E-Paper or independent newsroom?</span>
                   <Link to="/contact" className="text-[#00652E] dark:text-[#4ade80] font-semibold hover:underline">
-                    Contact Editorial &amp; Circulation Desk →
+                    Contact Editorial Desk →
                   </Link>
                 </div>
               </div>
 
-              {/* Right Column: Order Breakdown & UPI QR Checkout */}
+              {/* Right Column: Instant Free Activation Card */}
               <div className="lg:col-span-5 lg:sticky lg:top-20 space-y-5">
                 <div className="border-2 border-[#00652E] rounded-sm bg-white dark:bg-neutral-900 p-5 sm:p-6 space-y-5">
                   <div className="border-b border-neutral-200 dark:border-neutral-800 pb-3 flex items-center justify-between">
-                    <h2 className="font-editorial text-lg font-bold">Order &amp; UPI Payment</h2>
+                    <h2 className="font-editorial text-lg font-bold">Instant Free Pass Summary</h2>
                     <span className="font-mono-tabular text-xs font-bold text-[#00652E] dark:text-[#4ade80]">
-                      UPI ONLY
+                      ₹0 · FREE FOREVER
                     </span>
                   </div>
 
                   {/* Summary Breakdown */}
                   <div className="space-y-2 text-xs bg-[#FCFBF8] dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 p-3.5 rounded-sm">
-                    <div className="flex justify-between">
+                    <div className="flex justify-between gap-2">
                       <span className="text-neutral-600 dark:text-neutral-400">Selected Plan</span>
-                      <span className="font-bold text-neutral-900 dark:text-neutral-100">{selectedPlan.name}</span>
+                      <span className="font-bold text-neutral-900 dark:text-neutral-100 text-right">
+                        {selectedPlan.name}
+                      </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-neutral-600 dark:text-neutral-400">Billing Duration</span>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-neutral-600 dark:text-neutral-400">Pass Validity</span>
                       <span className="font-semibold">{selectedCycleMeta.label}</span>
                     </div>
-                    <div className="flex justify-between font-mono-tabular">
+                    <div className="flex justify-between gap-2 font-mono-tabular">
                       <span className="text-neutral-600 dark:text-neutral-400">Active Period (IST)</span>
                       <span className="font-semibold flex items-center gap-1">
                         <Calendar className="w-3 h-3 text-[#00652E]" />
                         {startDate} → {computedEndDate}
                       </span>
                     </div>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-neutral-600 dark:text-neutral-400">Format</span>
+                      <span className="font-semibold">Digital E-Paper &amp; A4 PDF</span>
+                    </div>
                     <div className="pt-2 border-t border-neutral-200 dark:border-neutral-800 flex items-baseline justify-between">
-                      <span className="font-bold text-sm text-neutral-900 dark:text-neutral-100">Total Payable</span>
+                      <span className="font-bold text-sm text-neutral-900 dark:text-neutral-100">Subscription Fee</span>
                       <span className="font-mono-tabular text-2xl font-bold text-[#00652E] dark:text-[#4ade80]">
-                        ₹{totalAmountInr.toLocaleString('en-IN')}
+                        ₹0 Free
                       </span>
                     </div>
                   </div>
@@ -1219,105 +1113,39 @@ export function SubscribePage() {
                       <button
                         type="button"
                         onClick={() => void signInReaderWithGoogle().catch(() => {})}
-                        className="px-2.5 py-1 rounded-sm border border-[#00652E] text-[#00652E] dark:text-[#4ade80] font-semibold shrink-0 hover:bg-[#EAF5E5]"
+                        className="px-2.5 py-1 rounded-sm border border-[#00652E] text-[#00652E] dark:text-[#4ade80] font-semibold shrink-0 hover:bg-[#EAF5E5] whitespace-nowrap"
                       >
                         Google Sign-In
                       </button>
                     )}
                   </div>
 
-                  {/* Live UPI QR Code Panel */}
-                  <div className="border border-neutral-200 dark:border-neutral-800 rounded-sm p-4 bg-white dark:bg-neutral-950 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <div className="text-[11px] font-bold uppercase tracking-wider text-neutral-500">
-                          Scan &amp; Pay via Any UPI App
-                        </div>
-                        <div className="text-sm font-bold text-neutral-950 dark:text-white">
-                          {MERCHANT_UPI_NAME}
-                        </div>
-                      </div>
-                      <QrCode className="w-5 h-5 text-[#00652E] dark:text-[#4ade80]" />
-                    </div>
-
-                    <div className="flex flex-col items-center gap-2 py-2 bg-white rounded-sm border border-neutral-200">
-                      {upiQrDataUrl ? (
-                        <img
-                          src={upiQrDataUrl}
-                          alt={`UPI QR Code for ${MERCHANT_UPI_ID}`}
-                          className="w-44 h-44 object-contain"
-                        />
-                      ) : (
-                        <div className="w-44 h-44 flex items-center justify-center text-xs text-neutral-500">
-                          Generating UPI QR...
-                        </div>
-                      )}
-                      <div className="text-xs font-mono-tabular font-semibold text-neutral-900">
-                        ₹{totalAmountInr.toLocaleString('en-IN')} · {MERCHANT_UPI_ID}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyUpiAddress()}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-sm border border-neutral-300 dark:border-neutral-700 text-xs font-semibold hover:border-[#00652E]"
-                      >
-                        {copiedUpi ? <Check className="w-3.5 h-3.5 text-[#00652E]" /> : <Copy className="w-3.5 h-3.5" />}
-                        {copiedUpi ? 'Copied UPI ID' : 'Copy UPI ID'}
-                      </button>
-                      <a
-                        href={upiPaymentUri}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-sm bg-[#EAF5E5] text-[#00451F] border border-[#00652E]/30 text-xs font-semibold hover:bg-[#daf0d2]"
-                      >
-                        <Smartphone className="w-3.5 h-3.5" /> Open UPI App
-                      </a>
-                    </div>
-
+                  <div className="p-3.5 rounded-sm bg-[#EAF5E5]/60 dark:bg-[#00451F]/25 border border-[#00652E]/25 text-xs text-neutral-700 dark:text-neutral-300 flex items-start gap-2.5">
+                    <Sparkles className="w-4 h-4 text-[#00652E] dark:text-[#4ade80] shrink-0 mt-0.5" />
                     <div>
-                      <label className="block text-xs font-semibold mb-1">
-                        Your UPI ID or 12-Digit UTR / Transaction Ref *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={upiRef}
-                        onChange={(e) => setUpiRef(e.target.value)}
-                        placeholder="e.g. rajesh@okaxis or 412345678901"
-                        className="w-full px-3 py-2 text-sm font-mono-tabular rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-900"
-                      />
-                      <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
-                        {['@okaxis', '@ybl', '@paytm', '@upi'].map((suffix) => (
-                          <button
-                            key={suffix}
-                            type="button"
-                            onClick={() => {
-                              const base = upiRef.split('@')[0].replace(/[^a-zA-Z0-9._-]/g, '') || 'reader';
-                              setUpiRef(`${base}${suffix}`);
-                            }}
-                            className="px-2 py-0.5 rounded-sm border border-neutral-300 dark:border-neutral-700 font-mono-tabular hover:border-[#00652E]"
-                          >
-                            {suffix}
-                          </button>
-                        ))}
-                      </div>
+                      <strong>No payment needed.</strong> Clicking Activate issues your personal{' '}
+                      <code className="font-mono-tabular">MNP-SUB-*</code> digital E-Paper pass immediately.
                     </div>
                   </div>
 
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="w-full py-3 rounded-sm bg-[#00652E] hover:bg-[#00451F] text-white text-sm font-bold transition-colors disabled:opacity-60"
+                    className="w-full py-3 rounded-sm bg-[#00652E] hover:bg-[#00451F] text-white text-sm font-bold transition-colors disabled:opacity-60 whitespace-nowrap"
                   >
-                    {submitting
-                      ? 'Activating Subscription...'
-                      : `Activate Subscription · ₹${totalAmountInr.toLocaleString('en-IN')} via UPI`}
+                    {submitting ? 'Activating Free Pass...' : 'Activate Free Digital Subscription (₹0)'}
                   </button>
                 </div>
               </div>
             </div>
           </form>
         )}
+
+        {/* Clear AEO FAQ & Identity Disambiguation */}
+        <AeoFaqSection
+          heading="Free Digital E-Paper Subscription & Identity — Direct Answers"
+          subheading="Maheep Portal (Maheep E-Paper) is an independent, 100% free digital broadsheet platform — no printing fees, no paywalls, and not affiliated with Maheep Advertisers or Maheep.in."
+        />
       </div>
     </PublicLayout>
   );

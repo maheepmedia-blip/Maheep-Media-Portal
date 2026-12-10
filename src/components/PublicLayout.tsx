@@ -270,7 +270,7 @@ export function PublicLayout({ children, breakingNews = [] }: PublicLayoutProps)
                     to="/subscribe"
                     className="block px-4 py-2 font-medium text-[#00652E] dark:text-[#4ade80] hover:bg-[#EAF5E5] dark:hover:bg-neutral-900"
                   >
-                    Newspaper Subscription (Print &amp; Digital)
+                    Free E-Paper Subscription (₹0)
                   </Link>
                   <Link
                     role="menuitem"
@@ -357,7 +357,7 @@ export function PublicLayout({ children, breakingNews = [] }: PublicLayoutProps)
               <Link to="/briefing" onClick={() => setMobileMenuOpen(false)} className="py-2 px-2 rounded hover:bg-[#EAF5E5] dark:hover:bg-neutral-900">Audio Briefing</Link>
               <Link to="/timelines" onClick={() => setMobileMenuOpen(false)} className="py-2 px-2 rounded hover:bg-[#EAF5E5] dark:hover:bg-neutral-900">Timelines</Link>
               <Link to="/authors" onClick={() => setMobileMenuOpen(false)} className="py-2 px-2 rounded hover:bg-[#EAF5E5] dark:hover:bg-neutral-900">Authors</Link>
-              <Link to="/subscribe" onClick={() => setMobileMenuOpen(false)} className="py-2 px-2 rounded font-medium text-[#00652E] dark:text-[#4ade80] hover:bg-[#EAF5E5] dark:hover:bg-neutral-900">Subscribe (₹49/mo)</Link>
+              <Link to="/subscribe" onClick={() => setMobileMenuOpen(false)} className="py-2 px-2 rounded font-medium text-[#00652E] dark:text-[#4ade80] hover:bg-[#EAF5E5] dark:hover:bg-neutral-900">Free Subscribe (₹0)</Link>
               <Link to="/advertise" onClick={() => setMobileMenuOpen(false)} className="py-2 px-2 rounded font-medium text-[#00652E] dark:text-[#4ade80] hover:bg-[#EAF5E5] dark:hover:bg-neutral-900">Book Ad (₹200/d)</Link>
               <Link to="/contact" onClick={() => setMobileMenuOpen(false)} className="py-2 px-2 rounded hover:bg-[#EAF5E5] dark:hover:bg-neutral-900">Contact</Link>
               <Link to="/admin" onClick={() => setMobileMenuOpen(false)} className="py-2 px-2 rounded font-semibold text-[#00652E] dark:text-[#4ade80] hover:bg-[#EAF5E5] dark:hover:bg-neutral-900">Admin Desk</Link>
@@ -506,7 +506,7 @@ export function PublicLayout({ children, breakingNews = [] }: PublicLayoutProps)
                 <li><Link to="/briefing" className="hover:text-white hover:underline">Audio Briefing</Link></li>
                 <li><Link to="/timelines" className="hover:text-white hover:underline">Timelines</Link></li>
                 <li><Link to="/authors" className="hover:text-white hover:underline">Authors</Link></li>
-                <li><Link to="/subscribe" className="hover:text-white hover:underline">Print &amp; Digital Subscribe</Link></li>
+                <li><Link to="/subscribe" className="hover:text-white hover:underline">Free E-Paper Subscribe</Link></li>
                 <li><Link to="/advertise" className="hover:text-white hover:underline">Advertise (₹200/day)</Link></li>
                 <li><Link to="/contact" className="hover:text-white hover:underline">Contact</Link></li>
               </ul>

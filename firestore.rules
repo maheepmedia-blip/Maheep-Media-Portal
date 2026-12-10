@@ -86,35 +86,33 @@ service cloud.firestore {
           'id', 'subscription_code', 'plan_id', 'plan_name', 'billing_cycle',
           'delivery_type', 'edition_language', 'edition_scope', 'city_slug',
           'subscriber_name', 'subscriber_email', 'subscriber_phone',
-          'delivery_address', 'city_name', 'pincode', 'amount_inr',
-          'payment_method', 'payment_summary', 'transaction_ref', 'status',
-          'start_date', 'end_date', 'ownerUid', 'createdAt', 'updatedAt'
+          'city_name', 'amount_inr', 'payment_method', 'payment_summary',
+          'transaction_ref', 'status', 'start_date', 'end_date',
+          'ownerUid', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
           'id', 'subscription_code', 'plan_id', 'plan_name', 'billing_cycle',
           'delivery_type', 'edition_language', 'edition_scope', 'city_slug',
           'subscriber_name', 'subscriber_email', 'subscriber_phone',
-          'delivery_address', 'city_name', 'pincode', 'amount_inr',
-          'payment_method', 'payment_summary', 'transaction_ref', 'status',
-          'start_date', 'end_date', 'ownerUid', 'createdAt', 'updatedAt'
+          'city_name', 'amount_inr', 'payment_method', 'payment_summary',
+          'transaction_ref', 'status', 'start_date', 'end_date',
+          'ownerUid', 'createdAt', 'updatedAt'
         ])
         && data.id is string && data.id.size() >= 3 && data.id.size() <= 128 && data.id.matches('^[a-zA-Z0-9_\\-]+$')
         && data.subscription_code is string && data.subscription_code.size() >= 8 && data.subscription_code.size() <= 40 && data.subscription_code.matches('^MNP-SUB-[A-Z0-9]+$')
-        && data.plan_id is string && data.plan_id in ['digital_plus', 'print_daily', 'print_institutional']
+        && data.plan_id is string && data.plan_id in ['digital_daily', 'digital_plus', 'digital_study']
         && data.plan_name is string && data.plan_name.size() >= 2 && data.plan_name.size() <= 120
         && data.billing_cycle is string && data.billing_cycle in ['monthly', 'quarterly', 'annual']
-        && data.delivery_type is string && data.delivery_type in ['digital', 'print', 'print_institutional']
+        && data.delivery_type is string && data.delivery_type == 'digital'
         && data.edition_language is string && data.edition_language in ['all', 'en', 'hi']
         && data.edition_scope is string && data.edition_scope in ['all', 'national', 'international', 'local']
         && data.city_slug is string && data.city_slug.size() <= 80 && data.city_slug.matches('^[a-z0-9_\\-]*$')
         && data.subscriber_name is string && data.subscriber_name.size() >= 2 && data.subscriber_name.size() <= 120
         && data.subscriber_email is string && data.subscriber_email.size() >= 5 && data.subscriber_email.size() <= 200
         && data.subscriber_phone is string && data.subscriber_phone.size() >= 7 && data.subscriber_phone.size() <= 24
-        && data.delivery_address is string && data.delivery_address.size() <= 400
         && data.city_name is string && data.city_name.size() <= 100
-        && data.pincode is string && data.pincode.size() <= 10 && data.pincode.matches('^(|\\d{6})$')
-        && data.amount_inr is int && data.amount_inr > 0 && data.amount_inr <= 50000
-        && data.payment_method is string && data.payment_method == 'upi'
+        && data.amount_inr is int && data.amount_inr == 0
+        && data.payment_method is string && data.payment_method == 'free'
         && data.payment_summary is string && data.payment_summary.size() >= 3 && data.payment_summary.size() <= 180
         && data.transaction_ref is string && data.transaction_ref.size() >= 6 && data.transaction_ref.size() <= 40
         && data.status is string && data.status in ['active', 'paused', 'cancelled', 'expired']
@@ -177,7 +175,7 @@ service cloud.firestore {
       allow delete: if isSignedIn() && isVerifiedUser() && isValidId(adId) && isAdmin();
     }
 
-    // Cloud-persisted Digital E-Paper & Print Newspaper subscriptions (PII-isolated)
+    // Cloud-persisted Free Digital E-Paper subscriptions (PII-isolated)
     match /subscriptions/{subscriptionId} {
       allow get: if isValidId(subscriptionId)
         && isVerifiedUser()
@@ -211,7 +209,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'status', 'start_date', 'end_date', 'delivery_address', 'city_name', 'pincode',
+            'status', 'start_date', 'end_date', 'city_name',
             'edition_language', 'edition_scope', 'city_slug', 'updatedAt'
           ]))
           ||
@@ -222,7 +220,7 @@ service cloud.firestore {
                 && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
               ||
               (incoming().diff(existing()).affectedKeys().hasOnly([
-                'delivery_address', 'city_name', 'pincode', 'edition_language', 'edition_scope', 'city_slug', 'updatedAt'
+                'city_name', 'edition_language', 'edition_scope', 'city_slug', 'updatedAt'
               ]))
             ))
         );

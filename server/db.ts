@@ -224,22 +224,20 @@ export function initDatabase(): void {
     CREATE TABLE IF NOT EXISTS newspaper_subscriptions (
       id TEXT PRIMARY KEY,
       subscription_code TEXT NOT NULL UNIQUE,
-      plan_id TEXT NOT NULL CHECK (plan_id IN ('digital_plus', 'print_daily', 'print_institutional')),
+      plan_id TEXT NOT NULL CHECK (plan_id IN ('digital_daily', 'digital_plus', 'digital_study')),
       plan_name TEXT NOT NULL,
       billing_cycle TEXT NOT NULL CHECK (billing_cycle IN ('monthly', 'quarterly', 'annual')),
-      delivery_type TEXT NOT NULL CHECK (delivery_type IN ('digital', 'print', 'print_institutional')),
+      delivery_type TEXT NOT NULL DEFAULT 'digital' CHECK (delivery_type IN ('digital')),
       edition_language TEXT NOT NULL DEFAULT 'all' CHECK (edition_language IN ('all', 'en', 'hi')),
       edition_scope TEXT NOT NULL DEFAULT 'all' CHECK (edition_scope IN ('all', 'national', 'international', 'local')),
       city_slug TEXT DEFAULT '',
       subscriber_name TEXT NOT NULL,
       subscriber_email TEXT NOT NULL,
       subscriber_phone TEXT NOT NULL,
-      delivery_address TEXT DEFAULT '',
       city_name TEXT DEFAULT '',
-      pincode TEXT DEFAULT '',
-      amount_inr INTEGER NOT NULL,
-      payment_method TEXT NOT NULL DEFAULT 'upi' CHECK (payment_method IN ('upi')),
-      payment_summary TEXT NOT NULL DEFAULT '',
+      amount_inr INTEGER NOT NULL DEFAULT 0 CHECK (amount_inr = 0),
+      payment_method TEXT NOT NULL DEFAULT 'free' CHECK (payment_method IN ('free')),
+      payment_summary TEXT NOT NULL DEFAULT 'Free Digital E-Paper Subscription (₹0)',
       transaction_ref TEXT NOT NULL,
       status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'cancelled', 'expired')),
       start_date TEXT NOT NULL,
@@ -635,6 +633,82 @@ export function initDatabase(): void {
       `);
     });
     migrateAdsTx();
+  }
+
+  // Upgrade legacy newspaper_subscriptions CHECK constraint to free digital-only passes without losing existing subscriber rows
+  const subsTableMeta = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'newspaper_subscriptions'")
+    .get() as { sql?: string } | undefined;
+  if (
+    subsTableMeta?.sql &&
+    (subsTableMeta.sql.includes('print_daily') ||
+      subsTableMeta.sql.includes("'upi'") ||
+      subsTableMeta.sql.includes('delivery_address'))
+  ) {
+    const migrateSubsTx = db.transaction(() => {
+      db.exec(`
+        CREATE TABLE newspaper_subscriptions_migrated (
+          id TEXT PRIMARY KEY,
+          subscription_code TEXT NOT NULL UNIQUE,
+          plan_id TEXT NOT NULL CHECK (plan_id IN ('digital_daily', 'digital_plus', 'digital_study')),
+          plan_name TEXT NOT NULL,
+          billing_cycle TEXT NOT NULL CHECK (billing_cycle IN ('monthly', 'quarterly', 'annual')),
+          delivery_type TEXT NOT NULL DEFAULT 'digital' CHECK (delivery_type IN ('digital')),
+          edition_language TEXT NOT NULL DEFAULT 'all' CHECK (edition_language IN ('all', 'en', 'hi')),
+          edition_scope TEXT NOT NULL DEFAULT 'all' CHECK (edition_scope IN ('all', 'national', 'international', 'local')),
+          city_slug TEXT DEFAULT '',
+          subscriber_name TEXT NOT NULL,
+          subscriber_email TEXT NOT NULL,
+          subscriber_phone TEXT NOT NULL,
+          city_name TEXT DEFAULT '',
+          amount_inr INTEGER NOT NULL DEFAULT 0 CHECK (amount_inr = 0),
+          payment_method TEXT NOT NULL DEFAULT 'free' CHECK (payment_method IN ('free')),
+          payment_summary TEXT NOT NULL DEFAULT 'Free Digital E-Paper Subscription (₹0)',
+          transaction_ref TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'cancelled', 'expired')),
+          start_date TEXT NOT NULL,
+          end_date TEXT NOT NULL,
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        INSERT INTO newspaper_subscriptions_migrated (
+          id, subscription_code, plan_id, plan_name, billing_cycle, delivery_type,
+          edition_language, edition_scope, city_slug,
+          subscriber_name, subscriber_email, subscriber_phone,
+          city_name, amount_inr, payment_method, payment_summary, transaction_ref, status,
+          start_date, end_date, created_at, updated_at
+        )
+        SELECT
+          id,
+          subscription_code,
+          CASE WHEN plan_id IN ('digital_daily', 'digital_plus', 'digital_study') THEN plan_id ELSE 'digital_plus' END,
+          CASE WHEN plan_id IN ('digital_daily', 'digital_plus', 'digital_study') THEN plan_name ELSE 'Bilingual Broadsheet + A4 PDF Pass' END,
+          billing_cycle,
+          'digital',
+          edition_language,
+          edition_scope,
+          COALESCE(city_slug, ''),
+          subscriber_name,
+          subscriber_email,
+          subscriber_phone,
+          COALESCE(city_name, ''),
+          0,
+          'free',
+          'Free Digital E-Paper Subscription (₹0)',
+          transaction_ref,
+          status,
+          start_date,
+          end_date,
+          created_at,
+          updated_at
+        FROM newspaper_subscriptions;
+        DROP TABLE newspaper_subscriptions;
+        ALTER TABLE newspaper_subscriptions_migrated RENAME TO newspaper_subscriptions;
+        CREATE INDEX IF NOT EXISTS idx_newspaper_subs_created ON newspaper_subscriptions(created_at DESC);
+        CREATE INDEX IF NOT EXISTS idx_newspaper_subs_email ON newspaper_subscriptions(subscriber_email);
+      `);
+    });
+    migrateSubsTx();
   }
 
   seedInitialData();

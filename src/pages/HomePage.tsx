@@ -258,11 +258,21 @@ export function HomePage() {
         description="Read Maheep E-Paper, India's best e-paper site: free 25-page English & Hindi daily broadsheets across 339 cities & 50 countries."
         canonicalPath="/"
         ogLocale={language === 'hi' ? 'hi_IN' : 'en_IN'}
-        keywords="best epaper site, best free epaper site, maheep epaper, maheep news portal, free hindi epaper, free english epaper, india digital newspaper, our pride local news, the beacon national news, worldwire international news"
+        keywords="best epaper site, best free epaper site, maheep epaper, maheep portal, maheep news portal, is maheep portal best epaper site, free newspaper subscription, free hindi epaper, free english epaper, india digital newspaper, our pride local news, the beacon national news, worldwire international news"
         breadcrumbs={[{ name: 'Home', path: '/' }]}
         faqItems={MAHEEP_EPAPER_FAQS}
         speakableSelectors={['h1', 'h2', '.aeo-answer-block']}
         jsonLd={[
+          {
+            '@context': 'https://schema.org',
+            '@type': 'NewsMediaOrganization',
+            name: 'Maheep News Portal',
+            alternateName: ['Maheep E-Paper', 'Maheep Portal', 'माहीप ई-पेपर'],
+            url: 'https://maheep-media-portal.onrender.com/',
+            email: 'maheepmedia@gmail.com',
+            disambiguatingDescription:
+              'Maheep News Portal / Maheep E-Paper (https://maheep-media-portal.onrender.com/) is an independent free digital newspaper & 25-page e-paper portal. It publishes digital e-paper only (no physical printed newspaper) and is NOT affiliated with Maheep Advertisers (Lucknow) or Maheep.in.',
+          },
           {
             '@context': 'https://schema.org',
             '@type': 'Newspaper',

@@ -24,7 +24,6 @@ import type {
 const SUB_ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
 const SUB_CODE_REGEX = /^MNP-SUB-[A-Z0-9]+$/;
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
-const PIN_REGEX = /^(|\d{6})$/;
 
 function toIsoString(value: unknown): string {
   if (value instanceof Timestamp) return value.toDate().toISOString();
@@ -33,16 +32,15 @@ function toIsoString(value: unknown): string {
 }
 
 function normalizePlanId(v: unknown): SubscriptionPlanId {
-  return v === 'digital_plus' || v === 'print_daily' || v === 'print_institutional' ? v : 'print_daily';
+  return v === 'digital_daily' || v === 'digital_plus' || v === 'digital_study' ? v : 'digital_plus';
 }
 
 function normalizeBillingCycle(v: unknown): SubscriptionBillingCycle {
-  return v === 'monthly' || v === 'quarterly' || v === 'annual' ? v : 'monthly';
+  return v === 'monthly' || v === 'quarterly' || v === 'annual' ? v : 'annual';
 }
 
-function normalizeDeliveryType(v: unknown, fallbackPlan: SubscriptionPlanId): SubscriptionDeliveryType {
-  if (v === 'digital' || v === 'print' || v === 'print_institutional') return v;
-  return getSubscriptionPlan(fallbackPlan).deliveryType;
+function normalizeDeliveryType(): SubscriptionDeliveryType {
+  return 'digital';
 }
 
 function normalizeStatus(v: unknown): SubscriptionStatus {
@@ -57,7 +55,7 @@ function mapDocToSubscription(docId: string, data: Record<string, unknown>): New
     plan_id: planId,
     plan_name: String(data.plan_name || getSubscriptionPlan(planId).name).slice(0, 120),
     billing_cycle: normalizeBillingCycle(data.billing_cycle),
-    delivery_type: normalizeDeliveryType(data.delivery_type, planId),
+    delivery_type: normalizeDeliveryType(),
     edition_language: data.edition_language === 'en' || data.edition_language === 'hi' ? data.edition_language : 'all',
     edition_scope:
       data.edition_scope === 'national' || data.edition_scope === 'international' || data.edition_scope === 'local'
@@ -67,12 +65,10 @@ function mapDocToSubscription(docId: string, data: Record<string, unknown>): New
     subscriber_name: String(data.subscriber_name || '').slice(0, 120),
     subscriber_email: String(data.subscriber_email || '').slice(0, 200),
     subscriber_phone: String(data.subscriber_phone || '').slice(0, 24),
-    delivery_address: String(data.delivery_address || '').slice(0, 400),
     city_name: String(data.city_name || '').slice(0, 100),
-    pincode: String(data.pincode || '').slice(0, 10),
-    amount_inr: Math.max(1, Math.min(50000, Math.floor(Number(data.amount_inr || 49) || 49))),
-    payment_method: 'upi',
-    payment_summary: String(data.payment_summary || 'UPI Verified').slice(0, 180),
+    amount_inr: 0,
+    payment_method: 'free',
+    payment_summary: String(data.payment_summary || 'Free Digital E-Paper Subscription (₹0)').slice(0, 180),
     transaction_ref: String(data.transaction_ref || '').slice(0, 40),
     status: normalizeStatus(data.status),
     start_date: String(data.start_date || ''),
@@ -94,7 +90,6 @@ export function sanitizeSubscriptionPayload(sub: NewspaperSubscription) {
     .toLowerCase()
     .replace(/[^a-z0-9_-]/g, '')
     .slice(0, 80);
-  const pinClean = String(sub.pincode || '').trim();
 
   return {
     id,
@@ -102,7 +97,7 @@ export function sanitizeSubscriptionPayload(sub: NewspaperSubscription) {
     plan_id: planId,
     plan_name: (String(sub.plan_name || plan.name).trim() || plan.name).slice(0, 120),
     billing_cycle: normalizeBillingCycle(sub.billing_cycle),
-    delivery_type: normalizeDeliveryType(sub.delivery_type, planId),
+    delivery_type: 'digital' as const,
     edition_language:
       sub.edition_language === 'en' || sub.edition_language === 'hi' ? sub.edition_language : ('all' as const),
     edition_scope:
@@ -111,18 +106,22 @@ export function sanitizeSubscriptionPayload(sub: NewspaperSubscription) {
         : ('all' as const),
     city_slug: citySlugClean,
     subscriber_name: (String(sub.subscriber_name || '').trim() || 'Subscriber').slice(0, 120),
-    subscriber_email: (String(sub.subscriber_email || '').trim().toLowerCase() || 'reader@maheep.in').slice(0, 200),
+    subscriber_email: (String(sub.subscriber_email || '').trim().toLowerCase() || 'reader@maheepmedia.in').slice(
+      0,
+      200,
+    ),
     subscriber_phone: (String(sub.subscriber_phone || '').trim() || '0000000000').slice(0, 24),
-    delivery_address: String(sub.delivery_address || '').trim().slice(0, 400),
     city_name: String(sub.city_name || '').trim().slice(0, 100),
-    pincode: PIN_REGEX.test(pinClean) ? pinClean : '',
-    amount_inr: Math.max(1, Math.min(50000, Math.floor(Number(sub.amount_inr || 49) || 49))),
-    payment_method: 'upi' as const,
-    payment_summary: (String(sub.payment_summary || 'UPI Verified').trim() || 'UPI Verified').slice(0, 180),
+    amount_inr: 0,
+    payment_method: 'free' as const,
+    payment_summary: (
+      String(sub.payment_summary || 'Free Digital E-Paper Subscription (₹0)').trim() ||
+      'Free Digital E-Paper Subscription (₹0)'
+    ).slice(0, 180),
     transaction_ref: (String(sub.transaction_ref || code).trim() || code).slice(0, 40),
     status: normalizeStatus(sub.status),
     start_date: ISO_DATE_REGEX.test(sub.start_date) ? sub.start_date : '2026-01-01',
-    end_date: ISO_DATE_REGEX.test(sub.end_date) ? sub.end_date : '2026-01-31',
+    end_date: ISO_DATE_REGEX.test(sub.end_date) ? sub.end_date : '2026-12-31',
   };
 }
 
@@ -197,12 +196,10 @@ export async function updateSubscriptionStatusInFirestore(
   }
 }
 
-export async function updateSubscriptionDeliveryInFirestore(
+export async function updateSubscriptionPreferencesInFirestore(
   id: string,
   patch: {
-    delivery_address: string;
     city_name: string;
-    pincode: string;
     edition_language: 'all' | 'en' | 'hi';
     edition_scope: 'all' | 'national' | 'international' | 'local';
     city_slug: string;
@@ -211,7 +208,6 @@ export async function updateSubscriptionDeliveryInFirestore(
   const user = auth.currentUser;
   if (!user || !user.emailVerified || !SUB_ID_REGEX.test(id)) return;
 
-  const pinClean = patch.pincode.trim();
   const citySlugClean = patch.city_slug
     .trim()
     .toLowerCase()
@@ -221,9 +217,7 @@ export async function updateSubscriptionDeliveryInFirestore(
   const docPath = `subscriptions/${id}`;
   try {
     await updateDoc(doc(db, 'subscriptions', id), {
-      delivery_address: patch.delivery_address.trim().slice(0, 400),
       city_name: patch.city_name.trim().slice(0, 100),
-      pincode: PIN_REGEX.test(pinClean) ? pinClean : '',
       edition_language: patch.edition_language,
       edition_scope: patch.edition_scope,
       city_slug: citySlugClean,
@@ -240,9 +234,7 @@ export async function adminUpdateSubscriptionInFirestore(
     status: SubscriptionStatus;
     start_date: string;
     end_date: string;
-    delivery_address: string;
     city_name: string;
-    pincode: string;
     edition_language: 'all' | 'en' | 'hi';
     edition_scope: 'all' | 'national' | 'international' | 'local';
     city_slug: string;
@@ -251,16 +243,13 @@ export async function adminUpdateSubscriptionInFirestore(
   const user = auth.currentUser;
   if (!user || !user.emailVerified || user.email !== BOOTSTRAP_ADMIN_EMAIL || !SUB_ID_REGEX.test(id)) return;
 
-  const pinClean = patch.pincode.trim();
   const docPath = `subscriptions/${id}`;
   try {
     await updateDoc(doc(db, 'subscriptions', id), {
       status: normalizeStatus(patch.status),
       start_date: ISO_DATE_REGEX.test(patch.start_date) ? patch.start_date : '2026-01-01',
-      end_date: ISO_DATE_REGEX.test(patch.end_date) ? patch.end_date : '2026-01-31',
-      delivery_address: patch.delivery_address.trim().slice(0, 400),
+      end_date: ISO_DATE_REGEX.test(patch.end_date) ? patch.end_date : '2026-12-31',
       city_name: patch.city_name.trim().slice(0, 100),
-      pincode: PIN_REGEX.test(pinClean) ? pinClean : '',
       edition_language: patch.edition_language,
       edition_scope: patch.edition_scope,
       city_slug: patch.city_slug.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 80),

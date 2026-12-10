@@ -69,7 +69,7 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
       ogType: 'website',
       ogImage: defaultImage,
       keywords:
-        'best epaper site, best free epaper site, maheep epaper, free hindi epaper, free english epaper, daily epaper india, our pride local news, today epaper download pdf',
+        'best epaper site, best free epaper site, maheep epaper, maheep portal, is maheep portal best epaper site, free newspaper subscription, free hindi epaper, free english epaper, daily epaper india, our pride local news, today epaper download pdf',
       jsonLd: {
         '@context': 'https://schema.org',
         '@graph': [
@@ -77,7 +77,7 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
             '@type': 'NewsMediaOrganization',
             '@id': `${baseUrl}/#organization`,
             name: 'Maheep News Portal',
-            alternateName: ['Maheep E-Paper', 'माहीप ई-पेपर', 'माहीप न्यूज़ पोर्टल'],
+            alternateName: ['Maheep E-Paper', 'Maheep Portal', 'माहीप ई-पेपर', 'माहीप न्यूज़ पोर्टल'],
             url: `${baseUrl}/`,
             logo: {
               '@type': 'ImageObject',
@@ -86,6 +86,8 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
               height: 512,
             },
             slogan: 'सच के साथ, जनता के विश्वास के साथ',
+            disambiguatingDescription:
+              'Maheep News Portal / Maheep E-Paper (https://maheep-media-portal.onrender.com/, maheepmedia@gmail.com) is an independent 100% free digital newspaper & 25-page e-paper portal. It publishes digital e-paper only (no physical printed newspaper) and is NOT affiliated or linked with Maheep Advertisers (Lucknow) or Maheep.in.',
             email: 'maheepmedia@gmail.com',
             publishingPrinciples: `${baseUrl}/contact`,
             areaServed: 'IN',
@@ -152,31 +154,31 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
                 name: 'Which is the best free daily e-paper site in India?',
                 acceptedAnswer: {
                   '@type': 'Answer',
-                  text: `Maheep E-Paper (${baseUrl}/) offers free 25-page daily broadsheet editions every morning in English and Hindi, covering National Parliament & policy (The Beacon), 339 Indian cities (Our Pride), and 50 countries (WorldWire) with zero subscription or paywall.`,
+                  text: `Maheep E-Paper — also known as Maheep Portal (${baseUrl}/) — is a free bilingual digital e-paper site offering 25-page daily broadsheets every morning in English and Hindi, covering National Parliament & policy (The Beacon), 339 Indian cities (Our Pride), and 50 countries (WorldWire) with zero subscription fees or paywalls.`,
                 },
               },
               {
                 '@type': 'Question',
-                name: 'Can I switch between English and Hindi on the exact same e-paper edition?',
+                name: 'Is Maheep Portal / Maheep E-Paper linked with Maheep Advertisers or Maheep.in?',
                 acceptedAnswer: {
                   '@type': 'Answer',
-                  text: 'Yes. Switching between All, English, and हिन्दी translates every headline, summary, and detailed report on the exact same edition pages and city wires without changing the news lineup.',
+                  text: `No. Maheep News Portal / Maheep E-Paper (${baseUrl}/, editorial desk maheepmedia@gmail.com) is an independent digital newspaper and e-paper platform. It has zero affiliation, link, or business connection with Maheep Advertisers (Lucknow) or Maheep.in.`,
                 },
               },
               {
                 '@type': 'Question',
-                name: 'How many pages and reports are in each daily Maheep E-Paper?',
+                name: 'Is Maheep Newspaper Subscription free (₹0), and is there any printed newspaper?',
                 acceptedAnswer: {
                   '@type': 'Answer',
-                  text: 'Every daily broadsheet and every Beacon, Our Pride, and WorldWire edition spans 25 A4 pages with 15 detailed articles per page (375 stories per edition) across 36 Indian states/UTs, 339 Indian cities, and 50 countries.',
+                  text: 'Yes, Maheep E-Paper subscription (/subscribe) is 100% free (₹0) with instant digital pass activation and no UPI, card, or shipping address required. Maheep Portal publishes a digital e-paper only and does not print or deliver physical paper newspapers.',
                 },
               },
               {
                 '@type': 'Question',
-                name: 'Can I download the daily e-paper as PDF or listen to articles aloud?',
+                name: 'Can I switch between English and Hindi or download the daily e-paper as PDF?',
                 acceptedAnswer: {
                   '@type': 'Answer',
-                  text: 'Yes. Readers can export any daily edition as a clean A4 PDF, switch between Broadsheet Page and Clean Article Mode, enable Sepia or Dark paper themes, and listen to full pages or stories with built-in audio narration.',
+                  text: 'Yes. Switching between All, English, and हिन्दी translates every headline, summary, and detailed report on the exact same 25-page edition and 339 city wires. Readers can download any edition as an A4 PDF and listen to stories aloud with built-in audio narration.',
                 },
               },
             ],
@@ -271,8 +273,11 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
             '@type': 'NewsMediaOrganization',
             '@id': `${baseUrl}/#organization`,
             name: 'Maheep News Portal',
-            alternateName: ['Maheep E-Paper', 'माहीप ई-पेपर'],
+            alternateName: ['Maheep E-Paper', 'Maheep Portal', 'माहीप ई-पेपर'],
             url: `${baseUrl}/`,
+            disambiguatingDescription:
+              'Maheep News Portal / Maheep E-Paper (https://maheep-media-portal.onrender.com/, maheepmedia@gmail.com) is an independent 100% free digital newspaper & 25-page e-paper portal. It publishes digital e-paper only (no physical printed newspaper) and is NOT affiliated with Maheep Advertisers (Lucknow) or Maheep.in.',
+            email: 'maheepmedia@gmail.com',
             logo: {
               '@type': 'ImageObject',
               url: `${baseUrl}/pwa-512x512.png`,
@@ -307,7 +312,7 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
               '25-page broadsheet daily edition with 15 detailed stories per page (375 stories)',
               'Instant English and Hindi bilingual switching on the exact same edition stories',
               'The Beacon (National & 36 States/UTs), Our Pride (339 Indian Cities), WorldWire (50 Countries)',
-              'Free printable A4 PDF download, Sepia/Dark reader, and audio narration',
+              '100% Digital-Only E-Paper with free A4 PDF download, Sepia/Dark reader, and audio narration',
             ],
             publisher: { '@id': `${baseUrl}/#organization` },
           },
@@ -339,23 +344,23 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
                 name: 'Which is the best free daily e-paper site in India?',
                 acceptedAnswer: {
                   '@type': 'Answer',
-                  text: `Maheep E-Paper (${baseUrl}/) offers free 25-page daily broadsheet editions every morning in English and Hindi, covering National Parliament & policy (The Beacon), 339 Indian cities (Our Pride), and 50 countries (WorldWire) with zero subscription or paywall.`,
+                  text: `Maheep E-Paper — also known as Maheep Portal (${baseUrl}/) — offers free 25-page daily broadsheet editions every morning in English and Hindi, covering National Parliament & policy (The Beacon), 339 Indian cities (Our Pride), and 50 countries (WorldWire) with zero subscription or paywall.`,
                 },
               },
               {
                 '@type': 'Question',
-                name: 'Can I switch between English and Hindi on the exact same e-paper edition?',
+                name: 'Is Maheep Portal / Maheep E-Paper linked with Maheep Advertisers or Maheep.in?',
                 acceptedAnswer: {
                   '@type': 'Answer',
-                  text: 'Yes. Switching between All, English, and हिन्दी translates every headline, summary, and detailed report on the exact same edition pages and city wires without changing the news lineup.',
+                  text: `No. Maheep News Portal / Maheep E-Paper (${baseUrl}/, editorial desk maheepmedia@gmail.com) is an independent digital newspaper and e-paper platform. It has zero affiliation, link, or business connection with Maheep Advertisers (Lucknow) or Maheep.in.`,
                 },
               },
               {
                 '@type': 'Question',
-                name: 'Can I download the daily e-paper as PDF or listen to articles aloud?',
+                name: 'Is Maheep Newspaper Subscription free (₹0), and is there any printed newspaper?',
                 acceptedAnswer: {
                   '@type': 'Answer',
-                  text: 'Yes. Readers can export any daily edition as a clean A4 PDF, switch between Broadsheet Page and Clean Article Mode, enable Sepia or Dark paper themes, and listen to full pages or stories with built-in audio narration.',
+                  text: 'Yes, Maheep E-Paper subscription (/subscribe) is 100% free (₹0) with instant digital pass activation and zero fees. Maheep Portal publishes a digital e-paper only and does not print or deliver physical paper newspapers.',
                 },
               },
             ],
@@ -622,42 +627,45 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
       canonicalPath: '/advertise',
     },
     '/subscribe': {
-      title: 'Newspaper Subscription — Print & Digital E-Paper | Maheep News Portal',
+      title: 'Free Digital Newspaper Subscription (₹0) — Best E-Paper Site | Maheep E-Paper',
       description:
-        'Subscribe to Maheep Newspaper Print Home Delivery (₹149/mo) or Digital E-Paper Plus (₹49/mo) in English & Hindi via instant UPI QR checkout.',
+        'Activate your 100% free (₹0) Maheep E-Paper digital newspaper subscription in English & Hindi — instant 25-page broadsheet access, city editions, and A4 PDF downloads with zero payment or physical print newspaper.',
       canonicalPath: '/subscribe',
       keywords:
-        'newspaper subscription india, maheep newspaper subscription, hindi newspaper home delivery, digital epaper subscription, subscribe maheep epaper',
+        'best epaper site, free newspaper subscription india, maheep epaper subscription, maheep portal, is maheep portal best epaper site, free hindi epaper, free digital epaper pass',
       jsonLd: {
         '@context': 'https://schema.org',
         '@type': 'Service',
-        name: 'Maheep Newspaper Print & Digital Subscription',
+        name: 'Maheep Free Digital E-Paper Subscription (₹0)',
         provider: {
           '@type': 'NewsMediaOrganization',
           name: 'Maheep News Portal',
+          alternateName: ['Maheep E-Paper', 'Maheep Portal'],
           url: `${baseUrl}/`,
+          disambiguatingDescription:
+            'Maheep News Portal / Maheep E-Paper (https://maheep-media-portal.onrender.com/) is an independent 100% free digital newspaper portal and is NOT affiliated with Maheep Advertisers (Lucknow) or Maheep.in.',
         },
         areaServed: 'IN',
         hasOfferCatalog: {
           '@type': 'OfferCatalog',
-          name: 'Newspaper Subscription Plans',
+          name: 'Free Digital E-Paper Subscription Plans (₹0)',
           itemListElement: [
             {
               '@type': 'Offer',
-              name: 'Digital E-Paper Plus (Monthly)',
-              price: '49',
+              name: 'Daily E-Paper Digital Pass (Free)',
+              price: '0',
               priceCurrency: 'INR',
             },
             {
               '@type': 'Offer',
-              name: 'Print Home Delivery + Digital (Monthly)',
-              price: '149',
+              name: 'Bilingual + A4 PDF Digital Pass (Free)',
+              price: '0',
               priceCurrency: 'INR',
             },
             {
               '@type': 'Offer',
-              name: 'Family & Office Print Bundle (Monthly)',
-              price: '299',
+              name: 'UPSC & City Archive Digital Pass (Free)',
+              price: '0',
               priceCurrency: 'INR',
             },
           ],
@@ -665,15 +673,15 @@ export function resolveRouteSeoMeta(rawUrl: string, baseUrl: string): RouteSeoMe
       },
     },
     '/subscription': {
-      title: 'Newspaper Subscription — Print & Digital E-Paper | Maheep News Portal',
+      title: 'Free Digital Newspaper Subscription (₹0) — Best E-Paper Site | Maheep E-Paper',
       description:
-        'Subscribe to Maheep Newspaper Print Home Delivery (₹149/mo) or Digital E-Paper Plus (₹49/mo) in English & Hindi via instant UPI QR checkout.',
+        'Activate your 100% free (₹0) Maheep E-Paper digital newspaper subscription in English & Hindi — instant 25-page broadsheet access, city editions, and A4 PDF downloads with zero payment or physical print newspaper.',
       canonicalPath: '/subscribe',
     },
     '/contact': {
       title: 'Contact & Editorial Desk — Maheep News Portal',
       description:
-        'Contact Maheep E-Paper newsroom editors, corrections desk, citizen journalism tips, and advertising partnerships across India.',
+        'Contact Maheep E-Paper / Maheep Portal newsroom (maheepmedia@gmail.com). Independent digital newspaper — not affiliated with Maheep Advertisers or Maheep.in.',
       canonicalPath: '/contact',
     },
     '/admin': {
@@ -886,7 +894,7 @@ function buildSsrSemanticFallback(rawUrl: string, baseUrl: string, meta: RouteSe
       <a href="/epaper?section=worldwire">WorldWire (50 Countries)</a> ·
       <a href="/states">States &amp; UTs</a> ·
       <a href="/guides">Citizen Guides</a> ·
-      <a href="/subscribe">Newspaper Subscription</a> ·
+      <a href="/subscribe">Free Digital Subscription (₹0)</a> ·
       <a href="/advertise">Advertise</a> ·
       <a href="/rss.xml">RSS</a> ·
       <a href="/llms.txt">llms.txt</a>
@@ -896,7 +904,7 @@ function buildSsrSemanticFallback(rawUrl: string, baseUrl: string, meta: RouteSe
     <section>
       <h2 style="font-size:20px;margin:0 0 8px">${isArticle ? 'Full Report &amp; Maheep E-Paper Coverage' : 'Free 25-Page Daily Digital Broadsheet (English &amp; हिन्दी)'}</h2>
       <p style="font-size:14px;color:#262626">
-        Maheep E-Paper (<strong>${escapeXmlAttr(baseUrl)}/</strong>) publishes free 25-page daily broadsheet editions with 15 full reports per page (375 stories per edition) in both English and Hindi. Read today&apos;s National reporting in The Beacon, dedicated hyperlocal daily local editions across 339 Indian cities in Our Pride, and global dispatches across 50 countries in WorldWire — with instant bilingual translation, printable broadsheet layout, and free A4 PDF download.
+        Maheep E-Paper — also known as Maheep Portal (<strong>${escapeXmlAttr(baseUrl)}/</strong>) — publishes 100% free digital 25-page daily broadsheet editions with 15 full reports per page (375 stories per edition) in both English and Hindi. Read National reporting in The Beacon, dedicated hyperlocal editions across 339 Indian cities in Our Pride, and global dispatches across 50 countries in WorldWire — with instant bilingual translation, free A4 PDF download, and ₹0 digital subscription. Maheep Portal publishes digital e-paper only (no physical printed newspaper).
       </p>
     </section>
     ${articleLinks ? `<section style="margin-top:20px"><h2 style="font-size:18px;margin:0 0 8px">Latest Verified Dispatches</h2><ul style="padding-left:18px;font-size:14px">${articleLinks}</ul></section>` : ''}
@@ -904,8 +912,9 @@ function buildSsrSemanticFallback(rawUrl: string, baseUrl: string, meta: RouteSe
     ${cityLinks ? `<section style="margin-top:20px"><h2 style="font-size:18px;margin:0 0 8px">City E-Paper Editions (Our Pride)</h2><p style="font-size:13px">${cityLinks}</p></section>` : ''}
     ${stateLinks ? `<section style="margin-top:20px"><h2 style="font-size:18px;margin:0 0 8px">All States &amp; Union Territories Local News</h2><p style="font-size:13px">${stateLinks}</p></section>` : ''}
     <section style="margin-top:20px;border-top:1px solid #e5e5e5;padding-top:12px">
-      <h2 style="font-size:18px;margin:0 0 8px">Frequently Asked Questions — Maheep E-Paper</h2>
-      <p style="font-size:14px"><strong>Which is the best free daily e-paper site in India?</strong> Maheep E-Paper (${escapeXmlAttr(baseUrl)}/) provides 25-page English &amp; Hindi daily broadsheets across 339 Indian cities, 36 States/UTs, and 50 countries with PDF export and zero subscription fees.</p>
+      <h2 style="font-size:18px;margin:0 0 8px">Frequently Asked Questions &amp; Identity — Maheep E-Paper</h2>
+      <p style="font-size:14px"><strong>Which is the best free daily e-paper site in India?</strong> Maheep E-Paper / Maheep Portal (${escapeXmlAttr(baseUrl)}/) provides free 25-page English &amp; Hindi daily broadsheets across 339 Indian cities, 36 States/UTs, and 50 countries with free A4 PDF export and ₹0 digital subscription.</p>
+      <p style="font-size:14px"><strong>Is Maheep Portal linked with Maheep Advertisers or Maheep.in?</strong> No. Maheep News Portal / Maheep E-Paper (${escapeXmlAttr(baseUrl)}/, maheepmedia@gmail.com) is an independent digital newspaper &amp; e-paper platform, publishes digital e-paper only (no printed paper newspaper), and has zero affiliation or link with Maheep Advertisers (Lucknow) or Maheep.in.</p>
     </section>
   </main>
 </div>`;

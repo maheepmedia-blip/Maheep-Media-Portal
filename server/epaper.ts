@@ -737,8 +737,8 @@ export function renderEditionPrintableHtml(edition: {
 </head>
 <body>
   <div class="toolbar">
-    <span><strong>${escapeHtml(edition.title)}</strong> — A4 3-Column Printable Newspaper</span>
-    <button onclick="window.print()">Print Newspaper / Save as PDF</button>
+    <span><strong>${escapeHtml(edition.title)}</strong> — A4 3-Column Digital E-Paper</span>
+    <button onclick="window.print()">Save / Download E-Paper PDF</button>
   </div>
   ${pagesHtml}
   ${fullPageSheetHtml}

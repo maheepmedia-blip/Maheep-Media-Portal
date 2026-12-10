@@ -10,98 +10,80 @@ export interface SubscriptionPlanConfig {
   name: string;
   hindiName: string;
   deliveryType: SubscriptionDeliveryType;
-  requiresAddress: boolean;
   badge: string;
   tagline: string;
-  pricesInr: Record<SubscriptionBillingCycle, number>;
   features: readonly string[];
 }
 
 export const BILLING_CYCLE_META: Record<
   SubscriptionBillingCycle,
-  { id: SubscriptionBillingCycle; label: string; shortLabel: string; days: number; savingsNote?: string }
+  { id: SubscriptionBillingCycle; label: string; shortLabel: string; days: number; badgeNote?: string }
 > = {
   monthly: {
     id: 'monthly',
-    label: 'Monthly (30 Days)',
-    shortLabel: 'Monthly',
+    label: '30-Day Pass (Free)',
+    shortLabel: '30 Days',
     days: 30,
   },
   quarterly: {
     id: 'quarterly',
-    label: 'Quarterly (90 Days)',
-    shortLabel: 'Quarterly',
+    label: '90-Day Pass (Free)',
+    shortLabel: '90 Days',
     days: 90,
-    savingsNote: 'Save ~12%',
   },
   annual: {
     id: 'annual',
-    label: 'Annual (365 Days)',
-    shortLabel: 'Annual',
+    label: 'Annual 365-Day Pass (Free)',
+    shortLabel: '1 Year',
     days: 365,
-    savingsNote: 'Save ~22%',
+    badgeNote: 'Recommended',
   },
 };
 
 export const SUBSCRIPTION_PLANS: readonly SubscriptionPlanConfig[] = [
   {
-    id: 'digital_plus',
-    name: 'Digital E-Paper Plus',
-    hindiName: 'डिजिटल ई-पेपर प्लस',
+    id: 'digital_daily',
+    name: 'Free Daily E-Paper Pass',
+    hindiName: 'निःशुल्क दैनिक ई-पेपर पास',
     deliveryType: 'digital',
-    requiresAddress: false,
-    badge: 'Digital Edition',
-    tagline: 'Ad-free 25-page daily E-Paper, 6:00 AM IST PDF email dispatch & full 365-day broadsheet archive.',
-    pricesInr: {
-      monthly: 49,
-      quarterly: 129,
-      annual: 449,
-    },
+    badge: '100% Free · ₹0',
+    tagline:
+      'Morning 6:00 AM IST digital broadsheet edition link & full 25-page daily E-Paper access across India.',
     features: [
-      'Early 6:00 AM IST A4 PDF edition delivered directly to inbox',
-      'Ad-free broadsheet & clean article reading across all 25 pages',
-      'Full 365-day E-Paper archive across 339 cities & 50 countries',
-      'Verified Digital Subscriber Pass with bilingual English + हिन्दी audio',
+      'Daily 6:00 AM IST 25-page broadsheet (375 verified stories per edition)',
+      'Covers The Beacon (National & 36 States/UTs), Our Pride (339 Cities) & WorldWire',
+      '100% digital e-paper — zero physical printing, zero cost forever',
+      'Instant subscriber pass code with pause/resume anytime',
     ],
   },
   {
-    id: 'print_daily',
-    name: 'Print Home Delivery + Digital',
-    hindiName: 'प्रिंट होम डिलीवरी + डिजिटल',
-    deliveryType: 'print',
-    requiresAddress: true,
-    badge: 'Most Popular',
-    tagline: 'Daily morning physical broadsheet newspaper delivered to your doorstep plus full Digital E-Paper Plus.',
-    pricesInr: {
-      monthly: 149,
-      quarterly: 399,
-      annual: 1449,
-    },
+    id: 'digital_plus',
+    name: 'Bilingual Broadsheet + A4 PDF Pass',
+    hindiName: 'द्विभाषी ई-पेपर + PDF पास',
+    deliveryType: 'digital',
+    badge: 'Most Popular · Free',
+    tagline:
+      'Switch English & हिन्दी in place, download A4 PDF editions free, and listen with built-in audio read-aloud.',
     features: [
-      'Doorstep morning print newspaper delivery (Monday–Sunday)',
-      'Choose English, हिन्दी, or Bilingual broadsheet edition',
-      'Local city bureau routing across 339 Indian cities & 36 States/UTs',
-      'Includes full Digital E-Paper Plus pass & weekend supplement',
+      'Instant A4 PDF download for offline reading on mobile, tablet & laptop',
+      'In-place English & हिन्दी bilingual toggle on every page & city wire',
+      'Sepia & Dark broadsheet reading modes + Clean Article View',
+      'Audio read-aloud narration & Google Cloud Pass backup at ₹0',
     ],
   },
   {
-    id: 'print_institutional',
-    name: 'Family & Office Print Bundle',
-    hindiName: 'परिवार और संस्थान बंडल',
-    deliveryType: 'print_institutional',
-    requiresAddress: true,
-    badge: '2 Print Copies · 5 Passes',
-    tagline: 'Built for households, offices, libraries & coaching institutes needing multiple print and digital copies.',
-    pricesInr: {
-      monthly: 299,
-      quarterly: 799,
-      annual: 2899,
-    },
+    id: 'digital_study',
+    name: 'UPSC & Citizen Archive Pass',
+    hindiName: 'UPSC व अभिलेखागार पास',
+    deliveryType: 'digital',
+    badge: 'Students & Research · Free',
+    tagline:
+      'Built for UPSC/PCS aspirants, journalists & readers tracking National Policy, Parliament, Economy & Guides.',
     features: [
-      '2 daily physical newspaper copies delivered to your address',
-      'Up to 5 Digital E-Paper Plus reader passes for family or staff',
-      'Priority morning delivery & holiday pause / reschedule anytime',
-      'Full archive search, printable A4 broadsheets & GST receipt',
+      'Full 365-day E-Paper broadsheet archive search across 339 Indian cities',
+      'Curated Citizen Guides, Supreme Court, RBI & Policy desk highlights',
+      'Custom state, national & city bureau preference saved to your pass',
+      'Free unlimited access — no payment card, UPI, or fees ever required',
     ],
   },
 ];
@@ -111,14 +93,13 @@ export function getSubscriptionPlan(planId: SubscriptionPlanId): SubscriptionPla
 }
 
 export function getSubscriptionAmountInr(
-  planId: SubscriptionPlanId,
-  cycle: SubscriptionBillingCycle,
+  _planId: SubscriptionPlanId,
+  _cycle: SubscriptionBillingCycle,
 ): number {
-  const plan = getSubscriptionPlan(planId);
-  return plan.pricesInr[cycle] || plan.pricesInr.monthly;
+  return 0;
 }
 
 export function computeSubscriptionEndDate(startDateIso: string, cycle: SubscriptionBillingCycle): string {
-  const days = BILLING_CYCLE_META[cycle]?.days || 30;
+  const days = BILLING_CYCLE_META[cycle]?.days || 365;
   return addDaysToIsoDate(startDateIso, Math.max(1, days - 1));
 }

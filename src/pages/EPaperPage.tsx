@@ -15,7 +15,6 @@ import {
   MapPin,
   Maximize2,
   Minimize2,
-  Printer,
   Search,
   Share2,
   SlidersHorizontal,
@@ -544,7 +543,7 @@ export function EPaperPage() {
         description="Explore India's best e-paper site free: read 25-page daily English & Hindi broadsheets across 339 cities and 50 countries with A4 PDF download."
         canonicalPath={paperSection === 'broadsheet' ? '/epaper' : `/epaper?section=${paperSection}`}
         ogLocale={isHi ? 'hi_IN' : 'en_IN'}
-        keywords="best epaper site, best free epaper site, maheep epaper, free daily epaper india, hindi epaper pdf download, our pride local epaper, the beacon national epaper, worldwire epaper"
+        keywords="best epaper site, best free epaper site, maheep epaper, maheep portal, is maheep portal best epaper site, free daily epaper india, hindi epaper pdf download, our pride local epaper, the beacon national epaper, worldwire epaper"
         breadcrumbs={[
           { name: 'Home', path: '/' },
           { name: 'Best E-Paper Site — Maheep E-Paper', path: '/epaper' },
@@ -563,7 +562,10 @@ export function EPaperPage() {
             publisher: {
               '@type': 'NewsMediaOrganization',
               name: 'Maheep News Portal',
+              alternateName: ['Maheep Portal', 'Maheep E-Paper'],
               url: `${CANONICAL_ORIGIN}/`,
+              disambiguatingDescription:
+                'Maheep News Portal / Maheep E-Paper (maheep-media-portal.onrender.com) is an independent free digital newspaper & e-paper portal (maheepmedia@gmail.com). It does not print physical newspapers and is NOT affiliated with Maheep Advertisers (Lucknow) or Maheep.in.',
             },
           },
           {
@@ -595,8 +597,8 @@ export function EPaperPage() {
                 </h1>
                 <p className="text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 font-mono-tabular">
                   {isHi
-                    ? '25 पृष्ठ · प्रति पृष्ठ 15 विस्तृत समाचार (375 समाचार प्रति संस्करण) · निःशुल्क PDF डाउनलोड'
-                    : 'Best E-Paper Site · 25 pages × 15 full reports (375 stories/edition) · Print & Free PDF'}
+                    ? '25 पृष्ठ · प्रति पृष्ठ 15 विस्तृत समाचार (375 समाचार प्रति संस्करण) · डिजिटल ई-पेपर व निःशुल्क A4 PDF'
+                    : 'Best E-Paper Site · 25 pages × 15 full reports (375 stories/edition) · Digital Only · Free A4 PDF'}
                 </p>
               </div>
 
@@ -626,7 +628,7 @@ export function EPaperPage() {
                   to="/subscribe"
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm border border-[#00652E] text-[#00652E] dark:border-[#4ade80] dark:text-[#4ade80] hover:bg-[#EAF5E5] dark:hover:bg-neutral-900 text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
                 >
-                  {isHi ? 'प्रिंट व डिजिटल सदस्यता' : 'Print & Digital Pass'}
+                  {isHi ? 'निःशुल्क ई-पेपर पास (₹0)' : 'Free E-Paper Pass (₹0)'}
                 </Link>
 
                 {paperSection === 'broadsheet' && selectedEdition && (
@@ -1168,18 +1170,6 @@ export function EPaperPage() {
 
                       <button
                         type="button"
-                        onClick={() => {
-                          trackGrowthEvent('epaper_print', { path: '/epaper', cta_variant: 'epaper_toolbar_print', language });
-                          window.print();
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-semibold hover:border-[#00652E] whitespace-nowrap"
-                      >
-                        <Printer className="w-3.5 h-3.5 text-[#00652E] dark:text-[#4ade80]" />
-                        <span className="hidden sm:inline">{isHi ? 'प्रिंट' : 'Print'}</span>
-                      </button>
-
-                      <button
-                        type="button"
                         onClick={() => setOptionsOpen((v) => !v)}
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded border font-semibold whitespace-nowrap ${
                           optionsOpen
@@ -1290,16 +1280,6 @@ export function EPaperPage() {
                           >
                             {sharedLinkNotice ? <Check className="w-3 h-3 text-[#00652E]" /> : <Share2 className="w-3 h-3" />}
                             {sharedLinkNotice ? 'Copied' : 'Share Page'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              trackGrowthEvent('epaper_print', { path: '/epaper', cta_variant: 'epaper_options_print', language });
-                              window.print();
-                            }}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-semibold"
-                          >
-                            <Printer className="w-3 h-3" /> Print
                           </button>
                           <button
                             type="button"

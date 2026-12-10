@@ -97,7 +97,7 @@ export function ContactPage() {
     <PublicLayout>
       <SeoHead
         title="Contact & Editorial Desk — Maheep News Portal"
-        description="Contact Maheep E-Paper newsroom editors, corrections desk, citizen journalism tips, and advertising partnerships across India."
+        description="Contact Maheep E-Paper / Maheep Portal newsroom (maheepmedia@gmail.com). Independent digital newspaper — not affiliated with Maheep Advertisers or Maheep.in."
         canonicalPath="/contact"
         breadcrumbs={[
           { name: 'Home', path: '/' },
@@ -143,6 +143,10 @@ export function ContactPage() {
                     Monday – Saturday · 09:00 AM – 07:00 PM IST
                   </div>
                 </div>
+              </div>
+              <div className="pt-3 border-t border-neutral-200/80 dark:border-neutral-800 text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed">
+                <span className="font-semibold text-neutral-900 dark:text-neutral-100">Official Identity Notice:</span>{' '}
+                Maheep News Portal / Maheep E-Paper (<span className="font-mono-tabular">maheep-media-portal.onrender.com</span>) is an independent, 100% digital free E-Paper portal. We do not print physical newspapers and have zero affiliation with Maheep Advertisers (Lucknow) or Maheep.in.
               </div>
             </div>
 

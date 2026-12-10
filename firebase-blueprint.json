@@ -165,7 +165,7 @@
     },
     "NewspaperSubscription": {
       "title": "NewspaperSubscription",
-      "description": "Digital E-Paper and Print Home Delivery newspaper subscription record synced to Cloud Firestore.",
+      "description": "Free digital E-Paper newspaper subscription pass synced to Cloud Firestore (no physical printing or fees).",
       "type": "object",
       "properties": {
         "id": {
@@ -184,8 +184,8 @@
         },
         "plan_id": {
           "type": "string",
-          "enum": ["digital_plus", "print_daily", "print_institutional"],
-          "description": "Selected newspaper subscription plan."
+          "enum": ["digital_daily", "digital_plus", "digital_study"],
+          "description": "Selected free digital E-Paper subscription plan."
         },
         "plan_name": {
           "type": "string",
@@ -196,12 +196,12 @@
         "billing_cycle": {
           "type": "string",
           "enum": ["monthly", "quarterly", "annual"],
-          "description": "Subscription billing duration."
+          "description": "Pass validity duration (always ₹0 free)."
         },
         "delivery_type": {
           "type": "string",
-          "enum": ["digital", "print", "print_institutional"],
-          "description": "Fulfillment mode (digital E-Paper or doorstep print delivery)."
+          "enum": ["digital"],
+          "description": "Digital E-Paper fulfillment mode."
         },
         "edition_language": {
           "type": "string",
@@ -217,63 +217,52 @@
           "type": "string",
           "maxLength": 80,
           "pattern": "^[a-z0-9_\\-]*$",
-          "description": "Optional city bureau slug for local print or Our Pride edition."
+          "description": "Optional city bureau slug for Our Pride local E-Paper edition."
         },
         "subscriber_name": {
           "type": "string",
           "minLength": 2,
           "maxLength": 120,
-          "description": "Full name of subscriber or organization."
+          "description": "Full name of subscriber or reader."
         },
         "subscriber_email": {
           "type": "string",
           "format": "email",
           "minLength": 5,
           "maxLength": 200,
-          "description": "Subscriber email for digital pass & receipts."
+          "description": "Subscriber email for free digital E-Paper pass & morning alerts."
         },
         "subscriber_phone": {
           "type": "string",
           "minLength": 7,
           "maxLength": 24,
-          "description": "Subscriber phone number for delivery coordination."
-        },
-        "delivery_address": {
-          "type": "string",
-          "maxLength": 400,
-          "description": "Doorstep street address for print delivery plans."
+          "description": "Subscriber contact / WhatsApp number."
         },
         "city_name": {
           "type": "string",
           "maxLength": 100,
-          "description": "Delivery city or town name."
-        },
-        "pincode": {
-          "type": "string",
-          "maxLength": 10,
-          "pattern": "^(|\\d{6})$",
-          "description": "6-digit Indian postal PIN code for print delivery."
+          "description": "Preferred local edition city or town name."
         },
         "amount_inr": {
           "type": "integer",
-          "description": "Total amount paid in Indian Rupees."
+          "description": "Subscription fee in INR (always 0 for free digital E-Paper subscriptions)."
         },
         "payment_method": {
           "type": "string",
-          "enum": ["upi"],
-          "description": "Payment method used (UPI only)."
+          "enum": ["free"],
+          "description": "Activation method (free / ₹0)."
         },
         "payment_summary": {
           "type": "string",
           "minLength": 3,
           "maxLength": 180,
-          "description": "Verified UPI ID or UTR reference summary."
+          "description": "Free digital E-Paper subscription confirmation label."
         },
         "transaction_ref": {
           "type": "string",
           "minLength": 6,
           "maxLength": 40,
-          "description": "Portal receipt transaction reference."
+          "description": "Portal activation pass reference."
         },
         "status": {
           "type": "string",
@@ -323,9 +312,7 @@
         "subscriber_name",
         "subscriber_email",
         "subscriber_phone",
-        "delivery_address",
         "city_name",
-        "pincode",
         "amount_inr",
         "payment_method",
         "payment_summary",
@@ -368,7 +355,7 @@
       "schema": {
         "$ref": "#/entities/NewspaperSubscription"
       },
-      "description": "Cloud-persisted Digital E-Paper and Print Newspaper subscriptions."
+      "description": "Cloud-persisted Free Digital E-Paper subscriptions."
     },
     "/test/{docId}": {
       "schema": {

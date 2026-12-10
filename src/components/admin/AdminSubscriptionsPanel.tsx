@@ -1,5 +1,6 @@
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import {
+  BookOpen,
   Cloud,
   CloudOff,
   Download,
@@ -8,7 +9,6 @@ import {
   RefreshCw,
   Search,
   Trash2,
-  Truck,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BILLING_CYCLE_META } from '../../constants/subscriptions.ts';
@@ -24,7 +24,7 @@ import {
   fetchAllSubscriptionsFromFirestore,
   saveSubscriptionToFirestore,
 } from '../../services/subscriptionsFirestore.ts';
-import type { NewspaperSubscription, SubscriptionStatus } from '../../types/news.ts';
+import type { NewspaperSubscription, SubscriptionPlanId, SubscriptionStatus } from '../../types/news.ts';
 
 interface AdminSubscriptionsPanelProps {
   token: string;
@@ -41,7 +41,7 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
   const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | SubscriptionStatus>('all');
-  const [deliveryFilter, setDeliveryFilter] = useState<'all' | 'digital' | 'print' | 'print_institutional'>('all');
+  const [planFilter, setPlanFilter] = useState<'all' | SubscriptionPlanId>('all');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
@@ -123,7 +123,7 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
       }
 
       setCloudStatusMsg(
-        `Cloud Firestore synced (${refreshedCloud.length} newspaper subscription${refreshedCloud.length === 1 ? '' : 's'} backed up permanently).`,
+        `Cloud Firestore synced (${refreshedCloud.length} free digital E-Paper pass${refreshedCloud.length === 1 ? '' : 'es'} backed up permanently).`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Cloud sync failed.');
@@ -167,35 +167,33 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
     const q = searchTerm.trim().toLowerCase();
     return mergedSubs.filter((s) => {
       if (statusFilter !== 'all' && s.status !== statusFilter) return false;
-      if (deliveryFilter !== 'all' && s.delivery_type !== deliveryFilter) return false;
+      if (planFilter !== 'all' && s.plan_id !== planFilter) return false;
       if (!q) return true;
       return (
         s.subscriber_name.toLowerCase().includes(q) ||
         s.subscriber_email.toLowerCase().includes(q) ||
         s.subscription_code.toLowerCase().includes(q) ||
         (s.city_name || '').toLowerCase().includes(q) ||
-        (s.pincode || '').toLowerCase().includes(q) ||
+        (s.city_slug || '').toLowerCase().includes(q) ||
         (s.transaction_ref || '').toLowerCase().includes(q)
       );
     });
-  }, [deliveryFilter, mergedSubs, searchTerm, statusFilter]);
+  }, [mergedSubs, planFilter, searchTerm, statusFilter]);
 
   const kpis = useMemo(() => {
     let activeTotal = 0;
-    let activePrint = 0;
-    let activeDigital = 0;
-    let totalRevenueInr = 0;
+    let activeDaily = 0;
+    let activePlus = 0;
+    let activeStudy = 0;
     for (const s of mergedSubs) {
       if (s.status === 'active') {
         activeTotal += 1;
-        if (s.delivery_type === 'print' || s.delivery_type === 'print_institutional') activePrint += 1;
-        else activeDigital += 1;
-      }
-      if (s.status !== 'cancelled') {
-        totalRevenueInr += Number(s.amount_inr || 0);
+        if (s.plan_id === 'digital_daily') activeDaily += 1;
+        else if (s.plan_id === 'digital_study') activeStudy += 1;
+        else activePlus += 1;
       }
     }
-    return { activeTotal, activePrint, activeDigital, totalRevenueInr };
+    return { activeTotal, activeDaily, activePlus, activeStudy };
   }, [mergedSubs]);
 
   const handleStatusChange = async (sub: NewspaperSubscription, nextStatus: SubscriptionStatus) => {
@@ -219,9 +217,7 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
             status: nextStatus,
             start_date: sub.start_date,
             end_date: sub.end_date,
-            delivery_address: sub.delivery_address,
             city_name: sub.city_name,
-            pincode: sub.pincode,
             edition_language: sub.edition_language,
             edition_scope: sub.edition_scope,
             city_slug: sub.city_slug,
@@ -241,7 +237,7 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
   };
 
   const handleDelete = async (sub: NewspaperSubscription) => {
-    if (!window.confirm(`Delete newspaper subscription ${sub.subscription_code} (${sub.subscriber_name})?`)) return;
+    if (!window.confirm(`Delete free subscription pass ${sub.subscription_code} (${sub.subscriber_name})?`)) return;
     setError('');
     setNotice('');
     try {
@@ -273,16 +269,13 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
       'status',
       'plan_name',
       'billing_cycle',
-      'delivery_type',
       'subscriber_name',
       'subscriber_email',
       'subscriber_phone',
-      'delivery_address',
-      'city_name',
-      'pincode',
       'edition_language',
       'edition_scope',
       'city_slug',
+      'city_name',
       'amount_inr',
       'transaction_ref',
       'start_date',
@@ -294,17 +287,14 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
         csvEscape(s.status),
         csvEscape(s.plan_name),
         csvEscape(s.billing_cycle),
-        csvEscape(s.delivery_type),
         csvEscape(s.subscriber_name),
         csvEscape(s.subscriber_email),
         csvEscape(s.subscriber_phone),
-        csvEscape(s.delivery_address),
-        csvEscape(s.city_name),
-        csvEscape(s.pincode),
         csvEscape(s.edition_language),
         csvEscape(s.edition_scope),
         csvEscape(s.city_slug),
-        csvEscape(s.amount_inr),
+        csvEscape(s.city_name),
+        csvEscape(0),
         csvEscape(s.transaction_ref),
         csvEscape(s.start_date),
         csvEscape(s.end_date),
@@ -314,7 +304,7 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `maheep-newspaper-subscriptions-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `maheep-free-epaper-subscribers-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -323,7 +313,7 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
     <div className="space-y-6">
       {/* Persistent Cloud Storage Status Banner */}
       <div
-        className={`rounded-lg border p-4 flex flex-wrap items-center justify-between gap-3 ${
+        className={`rounded-sm border p-4 flex flex-wrap items-center justify-between gap-3 ${
           isVerifiedCloudAdmin
             ? 'bg-[#EAF5E5]/70 dark:bg-[#00451F]/30 border-[#00652E]/30'
             : 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800'
@@ -343,16 +333,16 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
                 </div>
                 <div className="text-neutral-700 dark:text-neutral-300">
                   {cloudStatusMsg ||
-                    'Print & Digital subscriber passes are backed up permanently in Cloud Firestore and restored into SQLite automatically.'}
+                    'Free Digital E-Paper subscriber passes are backed up permanently in Cloud Firestore and restored into SQLite automatically.'}
                 </div>
               </>
             ) : (
               <>
                 <div className="font-bold text-amber-900 dark:text-amber-200">
-                  Connect Google Cloud Sync to Permanently Back Up Newspaper Subscriptions
+                  Connect Google Cloud Sync to Back Up Free Digital E-Paper Passes
                 </div>
                 <div className="text-amber-800 dark:text-amber-300">
-                  Sign in once with <strong>{BOOTSTRAP_ADMIN_EMAIL}</strong> to sync subscriber addresses, UPI UTR references, and passes with Cloud Firestore.
+                  Sign in once with <strong>{BOOTSTRAP_ADMIN_EMAIL}</strong> to sync free digital reader passes and city preferences with Cloud Firestore.
                 </div>
               </>
             )}
@@ -366,7 +356,7 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
                 type="button"
                 onClick={() => void syncWithCloud()}
                 disabled={cloudSyncing}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#00652E]/40 bg-white dark:bg-neutral-900 text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:bg-[#EAF5E5] whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm border border-[#00652E]/40 bg-white dark:bg-neutral-900 text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:bg-[#EAF5E5] whitespace-nowrap shrink-0"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${cloudSyncing ? 'animate-spin' : ''}`} />
                 {cloudSyncing ? 'Syncing...' : 'Sync Cloud'}
@@ -374,7 +364,7 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
               <button
                 type="button"
                 onClick={() => void signOutFirebaseAdmin()}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded border border-neutral-300 dark:border-neutral-700 text-xs font-medium text-neutral-600 dark:text-neutral-300 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-sm border border-neutral-300 dark:border-neutral-700 text-xs font-medium text-neutral-600 dark:text-neutral-300 whitespace-nowrap shrink-0"
               >
                 <LogOut className="w-3 h-3" /> Disconnect
               </button>
@@ -383,7 +373,7 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
             <button
               type="button"
               onClick={() => void handleConnectGoogle()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-sm bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold whitespace-nowrap shrink-0"
             >
               <Cloud className="w-3.5 h-3.5" />
               Connect Google Cloud Sync
@@ -394,51 +384,51 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg p-4">
+        <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-sm p-4">
           <div className="text-xs text-neutral-500 flex items-center gap-1.5">
             <Newspaper className="w-3.5 h-3.5 text-[#00652E]" />
-            <span>Active Subscriptions</span>
+            <span>Active Free Passes (₹0)</span>
           </div>
           <div className="text-2xl font-bold font-mono-tabular mt-1 text-neutral-950 dark:text-white">
             {kpis.activeTotal}
           </div>
         </div>
-        <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg p-4">
+        <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-sm p-4">
           <div className="text-xs text-neutral-500 flex items-center gap-1.5">
-            <Truck className="w-3.5 h-3.5 text-[#00652E]" />
-            <span>Print Home Delivery</span>
+            <BookOpen className="w-3.5 h-3.5 text-[#00652E]" />
+            <span>Daily E-Paper Pass</span>
           </div>
           <div className="text-2xl font-bold font-mono-tabular mt-1 text-[#00652E] dark:text-[#4ade80]">
-            {kpis.activePrint}
+            {kpis.activeDaily}
           </div>
         </div>
-        <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg p-4">
-          <div className="text-xs text-neutral-500">Digital E-Paper Plus</div>
+        <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-sm p-4">
+          <div className="text-xs text-neutral-500">Bilingual + A4 PDF Pass</div>
           <div className="text-2xl font-bold font-mono-tabular mt-1 text-neutral-950 dark:text-white">
-            {kpis.activeDigital}
+            {kpis.activePlus}
           </div>
         </div>
-        <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg p-4">
-          <div className="text-xs text-neutral-500">Total Subscription Revenue</div>
+        <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-sm p-4">
+          <div className="text-xs text-neutral-500">UPSC &amp; Archive Pass</div>
           <div className="text-2xl font-bold font-mono-tabular mt-1 text-[#00652E] dark:text-[#4ade80]">
-            ₹{kpis.totalRevenueInr.toLocaleString('en-IN')}
+            {kpis.activeStudy}
           </div>
         </div>
       </div>
 
       {notice && (
-        <div className="p-3 rounded bg-[#EAF5E5] dark:bg-[#00451F]/40 border border-[#00652E]/30 text-xs font-medium text-[#00451F] dark:text-[#EAF5E5]">
+        <div className="p-3 rounded-sm bg-[#EAF5E5] dark:bg-[#00451F]/40 border border-[#00652E]/30 text-xs font-medium text-[#00451F] dark:text-[#EAF5E5]">
           {notice}
         </div>
       )}
       {error && (
-        <div className="p-3 rounded bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300">
+        <div className="p-3 rounded-sm bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300">
           {error}
         </div>
       )}
 
       {/* Filter & Export Controls */}
-      <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-sm p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-2.5 top-2.5" />
@@ -446,14 +436,14 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
               type="search"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search name, MNP-SUB code, city, PIN..."
-              className="pl-8 pr-3 py-1.5 text-xs rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 w-64"
+              placeholder="Search name, MNP-SUB code, city..."
+              className="pl-8 pr-3 py-1.5 text-xs rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 w-64"
             />
           </div>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as 'all' | SubscriptionStatus)}
-            className="px-3 py-1.5 text-xs rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950"
+            className="px-3 py-1.5 text-xs rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950"
           >
             <option value="all">All Statuses</option>
             <option value="active">Active</option>
@@ -462,16 +452,14 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
             <option value="expired">Expired</option>
           </select>
           <select
-            value={deliveryFilter}
-            onChange={(e) =>
-              setDeliveryFilter(e.target.value as 'all' | 'digital' | 'print' | 'print_institutional')
-            }
-            className="px-3 py-1.5 text-xs rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950"
+            value={planFilter}
+            onChange={(e) => setPlanFilter(e.target.value as 'all' | SubscriptionPlanId)}
+            className="px-3 py-1.5 text-xs rounded-sm border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950"
           >
-            <option value="all">All Delivery Types</option>
-            <option value="print">Print Home Delivery</option>
-            <option value="print_institutional">Family &amp; Office Print Bundle</option>
-            <option value="digital">Digital E-Paper Plus</option>
+            <option value="all">All Free Plans</option>
+            <option value="digital_daily">Free Daily E-Paper Pass</option>
+            <option value="digital_plus">Bilingual Broadsheet + A4 PDF</option>
+            <option value="digital_study">UPSC &amp; Citizen Archive Pass</option>
           </select>
         </div>
 
@@ -480,7 +468,7 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
             type="button"
             onClick={() => void loadSubscriptions()}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-neutral-300 dark:border-neutral-700 text-xs font-semibold hover:border-[#00652E] whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm border border-neutral-300 dark:border-neutral-700 text-xs font-semibold hover:border-[#00652E] whitespace-nowrap shrink-0"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
@@ -489,25 +477,25 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
             type="button"
             onClick={handleExportCsv}
             disabled={displayedSubs.length === 0}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold disabled:opacity-50 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm bg-[#00652E] hover:bg-[#00451F] text-white text-xs font-semibold disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <Download className="w-3.5 h-3.5" />
-            Export Delivery CSV
+            Export Subscribers CSV
           </button>
         </div>
       </div>
 
       {/* Subscriptions Ledger Table */}
-      <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-lg overflow-x-auto">
+      <div className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-sm overflow-x-auto">
         <div className="px-5 py-3.5 border-b border-neutral-200 dark:border-neutral-800 flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-bold">
-            Newspaper Subscribers ({displayedSubs.length})
+            Free Digital E-Paper Subscribers ({displayedSubs.length})
           </h3>
           <a
             href="/subscribe"
             target="_blank"
             rel="noreferrer"
-            className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline"
+            className="text-xs font-semibold text-[#00652E] dark:text-[#4ade80] hover:underline whitespace-nowrap shrink-0"
           >
             Open Public /subscribe Page →
           </a>
@@ -515,7 +503,7 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
 
         {displayedSubs.length === 0 ? (
           <div className="p-8 text-center text-xs text-neutral-500">
-            No newspaper subscriptions match the current filters yet.
+            No free digital E-Paper subscriptions match the current filters yet.
           </div>
         ) : (
           <table className="w-full text-left text-xs">
@@ -523,9 +511,9 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
               <tr>
                 <th className="p-3">Pass Code</th>
                 <th className="p-3">Subscriber</th>
-                <th className="p-3">Plan &amp; Dates</th>
-                <th className="p-3">Delivery &amp; Edition</th>
-                <th className="p-3">UPI Payment</th>
+                <th className="p-3">Free Plan &amp; Dates</th>
+                <th className="p-3">Digital Edition Preference</th>
+                <th className="p-3">Cost / Access</th>
                 <th className="p-3">Status</th>
                 <th className="p-3 text-right">Actions</th>
               </tr>
@@ -533,7 +521,7 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
             <tbody className="divide-y divide-neutral-200 dark:divide-neutral-800">
               {displayedSubs.map((sub) => {
                 const inCloud = cloudSubs.some((c) => c.id === sub.id);
-                const cycleLabel = BILLING_CYCLE_META[sub.billing_cycle]?.label || sub.billing_cycle;
+                const cycleLabel = BILLING_CYCLE_META[sub.billing_cycle]?.shortLabel || sub.billing_cycle;
                 return (
                   <tr key={sub.id} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/50 align-top">
                     <td className="p-3 whitespace-nowrap">
@@ -565,35 +553,20 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
                     </td>
                     <td className="p-3 max-w-xs">
                       <div className="font-medium uppercase text-[10px] tracking-wider text-neutral-500">
-                        {sub.delivery_type === 'digital'
-                          ? 'Digital Only'
-                          : sub.delivery_type === 'print_institutional'
-                          ? '3-Copy Print Bundle'
-                          : 'Print + Digital'}
-                        {' · '}
-                        {sub.edition_language.toUpperCase()}
+                        Digital E-Paper · {sub.edition_language.toUpperCase()}
                         {sub.edition_scope !== 'all' ? ` · ${sub.edition_scope}` : ''}
                       </div>
-                      {sub.delivery_address ? (
-                        <div className="text-neutral-800 dark:text-neutral-200 mt-0.5">
-                          {sub.delivery_address}
-                          {sub.city_name ? `, ${sub.city_name}` : ''}
-                          {sub.pincode ? ` - ${sub.pincode}` : ''}
-                        </div>
-                      ) : (
-                        <div className="text-neutral-500 mt-0.5">
-                          {sub.city_slug ? `Edition City: ${sub.city_slug}` : 'Online E-Paper Access'}
-                        </div>
-                      )}
+                      <div className="text-neutral-600 dark:text-neutral-400 mt-0.5">
+                        {sub.city_name || sub.city_slug
+                          ? `Edition City: ${sub.city_name || sub.city_slug}`
+                          : 'All-India 25-Page Broadsheet'}
+                      </div>
                     </td>
                     <td className="p-3 whitespace-nowrap">
                       <div className="font-mono-tabular font-bold text-[#00652E] dark:text-[#4ade80]">
-                        ₹{Number(sub.amount_inr || 0).toLocaleString('en-IN')}
+                        ₹0 Free
                       </div>
-                      <div className="text-[11px] text-neutral-600 dark:text-neutral-400">
-                        {sub.payment_summary}
-                      </div>
-                      <div className="text-[11px] font-mono-tabular text-neutral-500">
+                      <div className="text-[11px] text-neutral-500 font-mono-tabular">
                         Ref: {sub.transaction_ref}
                       </div>
                     </td>
@@ -602,7 +575,7 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
                         value={sub.status}
                         onChange={(e) => void handleStatusChange(sub, e.target.value as SubscriptionStatus)}
                         aria-label={`Change status for ${sub.subscription_code}`}
-                        className={`px-2 py-1 text-xs font-semibold rounded border bg-white dark:bg-neutral-950 ${
+                        className={`px-2 py-1 text-xs font-semibold rounded-sm border bg-white dark:bg-neutral-950 ${
                           sub.status === 'active'
                             ? 'border-[#00652E] text-[#00652E] dark:text-[#4ade80]'
                             : sub.status === 'paused'
@@ -620,7 +593,7 @@ export function AdminSubscriptionsPanel({ token, onRefresh }: AdminSubscriptions
                       <button
                         type="button"
                         onClick={() => void handleDelete(sub)}
-                        className="inline-flex items-center gap-1 font-semibold text-[#DF2525] hover:underline"
+                        className="inline-flex items-center gap-1 font-semibold text-[#DF2525] hover:underline whitespace-nowrap shrink-0"
                       >
                         <Trash2 className="w-3 h-3" /> Delete
                       </button>

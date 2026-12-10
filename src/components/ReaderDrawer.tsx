@@ -712,7 +712,7 @@ export function ReaderDrawer() {
               >
                 <span className="inline-flex items-center gap-1.5">
                   <BookOpen className="w-3.5 h-3.5" />
-                  Newspaper Subscriptions &amp; Delivery Pass
+                  Free Digital E-Paper Pass (₹0)
                 </span>
                 <span>→</span>
               </Link>

@@ -615,7 +615,7 @@ export function AdminPage() {
                   ["Today's News", overview.stats.todaysArticles],
                   ['E-Paper Editions', overview.editions],
                   ['Active Ads', overview.adsActive ?? 0],
-                  ['Print & Digital Subs', overview.newspaperSubscriptionsActive ?? 0],
+                  ['Free E-Paper Subs', overview.newspaperSubscriptionsActive ?? 0],
                   ['Pending Comments', overview.commentsPending ?? 0],
                   ['Unread Contacts', overview.contactsNew],
                   ['Newsletter Readers', overview.subscribers],

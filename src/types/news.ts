@@ -253,9 +253,9 @@ export interface AdOrderRecord {
   created_at: string;
 }
 
-export type SubscriptionPlanId = 'digital_plus' | 'print_daily' | 'print_institutional';
+export type SubscriptionPlanId = 'digital_daily' | 'digital_plus' | 'digital_study';
 export type SubscriptionBillingCycle = 'monthly' | 'quarterly' | 'annual';
-export type SubscriptionDeliveryType = 'digital' | 'print' | 'print_institutional';
+export type SubscriptionDeliveryType = 'digital';
 export type SubscriptionStatus = 'active' | 'paused' | 'cancelled' | 'expired';
 
 export interface NewspaperSubscription {
@@ -271,11 +271,9 @@ export interface NewspaperSubscription {
   subscriber_name: string;
   subscriber_email: string;
   subscriber_phone: string;
-  delivery_address: string;
   city_name: string;
-  pincode: string;
   amount_inr: number;
-  payment_method: 'upi';
+  payment_method: 'free';
   payment_summary: string;
   transaction_ref: string;
   status: SubscriptionStatus;

@@ -13,7 +13,6 @@ import {
   MapPin,
   Maximize2,
   Minimize2,
-  Printer,
   RefreshCw,
   Search,
   SlidersHorizontal,
@@ -1331,15 +1330,6 @@ export function DetailedWireEPaper({
 
             <button
               type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-semibold hover:border-[#00652E] whitespace-nowrap"
-            >
-              <Printer className="w-3.5 h-3.5 text-[#00652E] dark:text-[#4ade80]" />
-              <span className="hidden sm:inline">{isHi ? 'प्रिंट' : 'Print'}</span>
-            </button>
-
-            <button
-              type="button"
               onClick={() => setOptionsOpen((v) => !v)}
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded border font-semibold whitespace-nowrap ${
                 optionsOpen
@@ -1434,13 +1424,6 @@ export function DetailedWireEPaper({
                 >
                   <RefreshCw className={`w-3 h-3 ${refreshing ? 'animate-spin' : ''}`} />
                   Refresh
-                </button>
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-neutral-300 dark:border-neutral-700 bg-white dark:bg-neutral-950 font-semibold"
-                >
-                  <Printer className="w-3 h-3" /> Print
                 </button>
               </div>
             </div>
